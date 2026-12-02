@@ -1767,7 +1767,8 @@
             { id: 'pay_instapay', label: 'الدفع InstaPay', icon: '💳', badge: '' },
             ...customNavItems,
             { id: 'maintenance', label: 'الصيانة', icon: '🔧', badge: '' },
-            { id: 'announcements', label: 'الإعلانات', icon: '📢', badge: '' }
+            { id: 'announcements', label: 'الإعلانات', icon: '📢', badge: '' },
+            { id: 'resident_settings', label: 'إعدادات حسابي', icon: '⚙️', badge: '' }
           ];
 
       const desktopContainer = document.getElementById('desktopNavItems');
@@ -1848,7 +1849,8 @@
             { id: 'pay_instapay', label: 'الدفع InstaPay', icon: '💳' },
             ...customCats.map(c => ({ id: `custom_${c.id}`, label: c.name, icon: c.icon || '📂' })),
             { id: 'maintenance', label: 'الصيانة', icon: '🔧' },
-            { id: 'announcements', label: 'الإعلانات', icon: '📢' }
+            { id: 'announcements', label: 'الإعلانات', icon: '📢' },
+            { id: 'resident_settings', label: 'إعدادات حسابي', icon: '⚙️' }
           ];
 
       openModal(`
@@ -1927,6 +1929,9 @@
               break;
             case 'announcements':
               mainEl.innerHTML = renderAnnouncementsScreen();
+              break;
+            case 'resident_settings':
+              mainEl.innerHTML = renderResidentSettingsScreen();
               break;
             case 'my_apt':
             default:
@@ -3116,9 +3121,21 @@
                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-base" />
             </div>
             <div>
+              <label class="block font-bold text-sm text-slate-700 mb-1">رقم تليفون إضافي (اختياري)</label>
+              <input type="tel" id="resEditAltPhone" value="${(apt.altPhones && apt.altPhones[1]) ? apt.altPhones[1] : ''}" placeholder="01xxxxxxxxx"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-base" />
+            </div>
+            <div>
               <label class="block font-bold text-sm text-slate-700 mb-1">جهة العمل</label>
               <input type="text" id="resEditWorkplace" value="${apt.workplace || ''}" placeholder="أدخل جهة العمل..."
                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-base" />
+            </div>
+            <div>
+              <label class="block font-bold text-sm text-slate-700 mb-1">الصفة</label>
+              <select id="resEditOccupancy" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-base">
+                <option value="مالك" ${apt.occupancyType === 'مالك' ? 'selected' : ''}>مالك</option>
+                <option value="مستأجر" ${apt.occupancyType === 'مستأجر' ? 'selected' : ''}>مستأجر</option>
+              </select>
             </div>
             <div>
               <label class="block font-bold text-sm text-slate-700 mb-1">عدد السكان</label>
@@ -3136,7 +3153,7 @@
                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-base" />
             </div>
             <div class="sm:col-span-2">
-              <label class="block font-bold text-sm text-slate-700 mb-1">ملاحظات</label>
+              <label class="block font-bold text-sm text-slate-700 mb-1">ملاحظات شخصية</label>
               <input type="text" id="resEditNotes" value="${apt.notes || ''}" placeholder="أي ملاحظات..."
                 class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-base" />
             </div>
@@ -3146,6 +3163,102 @@
           </button>
         </form>
       `, 'max-w-xl');
+    }
+
+    function renderResidentSettingsScreen() {
+      if (!currentUser.isAuthenticated || !currentUser.aptNumber) return renderResidentLoginPrompt();
+      const apt = appState.apartments.find(a => a.number === currentUser.aptNumber);
+      if (!apt) return renderResidentLoginPrompt();
+      const resType = getAptResidencyType(apt);
+      const currentFee = getAptMonthlyFee(apt);
+
+      return `
+        <div class="max-w-2xl mx-auto space-y-6">
+          <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-2">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <h2 class="text-2xl font-extrabold text-slate-900">⚙️ إعدادات الحساب والبيانات الشخصية</h2>
+              <span class="px-3.5 py-1.5 rounded-2xl bg-slate-900 text-white font-extrabold text-base">شقة ${apt.number}</span>
+            </div>
+            <p class="text-sm text-slate-600">
+              يمكنك هنا تعديل بياناتك الشخصية وكلمة المرور الخاصة بشقتك فقط. (قيمة الاشتراك وحالة السداد تُدار بواسطة إدارة العمارة).
+            </p>
+          </div>
+
+          <div class="bg-slate-100/80 p-4 rounded-2xl border border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+            <div class="p-3 rounded-xl bg-white border border-slate-200">
+              <span class="text-slate-500 block">حالة الإقامة المسجلة</span>
+              <strong class="text-base font-extrabold text-slate-900">${resType}</strong>
+            </div>
+            <div class="p-3 rounded-xl bg-white border border-slate-200">
+              <span class="text-slate-500 block">قيمة الاشتراك الشهري</span>
+              <strong class="text-base font-extrabold text-primary-700">${currentFee} ج.م / شهر</strong>
+            </div>
+          </div>
+
+          <form onsubmit="saveResidentProfileEdit(event, ${apt.number})" class="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
+            <h3 class="text-lg font-extrabold text-slate-900">👤 تعديل بياناتي الشخصية</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block font-bold text-sm text-slate-700 mb-1">الاسم الكامل</label>
+                <input type="text" id="resEditName" required value="${apt.ownerName}"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-base" />
+              </div>
+              <div>
+                <label class="block font-bold text-sm text-slate-700 mb-1">رقم التليفون الأساسي</label>
+                <input type="tel" id="resEditPhone" value="${apt.phone || ''}"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-base" />
+              </div>
+              <div>
+                <label class="block font-bold text-sm text-slate-700 mb-1">رقم تليفون إضافي (اختياري)</label>
+                <input type="tel" id="resEditAltPhone" value="${(apt.altPhones && apt.altPhones[1]) ? apt.altPhones[1] : ''}" placeholder="01xxxxxxxxx"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-base" />
+              </div>
+              <div>
+                <label class="block font-bold text-sm text-slate-700 mb-1">جهة العمل</label>
+                <input type="text" id="resEditWorkplace" value="${apt.workplace || ''}" placeholder="أدخل جهة العمل..."
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-base" />
+              </div>
+              <div>
+                <label class="block font-bold text-sm text-slate-700 mb-1">الصفة</label>
+                <select id="resEditOccupancy" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-base">
+                  <option value="مالك" ${apt.occupancyType === 'مالك' ? 'selected' : ''}>مالك</option>
+                  <option value="مستأجر" ${apt.occupancyType === 'مستأجر' ? 'selected' : ''}>مستأجر</option>
+                </select>
+              </div>
+              <div>
+                <label class="block font-bold text-sm text-slate-700 mb-1">عدد السكان</label>
+                <input type="number" id="resEditResidents" min="1" max="20" value="${apt.residentsCount || 1}"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-base" />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="block font-bold text-sm text-slate-700 mb-1">ملاحظات شخصية</label>
+                <input type="text" id="resEditNotes" value="${apt.notes || ''}" placeholder="أي ملاحظات..."
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-base" />
+              </div>
+            </div>
+
+            <div class="pt-4 border-t border-slate-200 space-y-3">
+              <h3 class="text-lg font-extrabold text-slate-900">🔐 تأكيد الهوية وتغيير كلمة المرور</h3>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block font-bold text-sm text-slate-700 mb-1">كلمة المرور الحالية (مطلوبة للحفظ)</label>
+                  <input type="password" id="resCurrentPass" required placeholder="أدخل كلمة المرور الحالية..."
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-base" />
+                </div>
+                <div>
+                  <label class="block font-bold text-sm text-slate-700 mb-1">كلمة مرور جديدة (اختياري)</label>
+                  <input type="password" id="resNewPass" minlength="4" placeholder="اتركها فارغة للإبقاء على الحالية"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-bold text-base" />
+                </div>
+              </div>
+            </div>
+
+            <button type="submit" class="w-full py-3.5 rounded-2xl bg-primary-600 hover:bg-primary-700 text-white font-extrabold text-lg shadow-sm">
+              حفظ بياناتي الشخصية ومزامنتها ☁️
+            </button>
+          </form>
+        </div>
+      `;
     }
 
     function saveResidentProfileEdit(e, aptNum) {
@@ -3170,17 +3283,24 @@
       }
 
       const cleanedPhone = normalizeEgyptianPhone(document.getElementById('resEditPhone').value);
+      const altPhoneEl = document.getElementById('resEditAltPhone');
+      const cleanedAltPhone = altPhoneEl ? normalizeEgyptianPhone(altPhoneEl.value) : '';
+      const occEl = document.getElementById('resEditOccupancy');
+
       apt.ownerName = document.getElementById('resEditName').value.trim();
       apt.phone = cleanedPhone;
-      apt.altPhones = cleanedPhone ? Array.from(new Set([cleanedPhone, ...(apt.altPhones || []).slice(1)])) : (apt.altPhones || []);
+      apt.altPhones = Array.from(new Set([cleanedPhone, cleanedAltPhone].filter(Boolean)));
       apt.workplace = document.getElementById('resEditWorkplace').value.trim();
+      if (occEl && (occEl.value === 'مالك' || occEl.value === 'مستأجر')) {
+        apt.occupancyType = occEl.value;
+      }
       apt.residentsCount = parseInt(document.getElementById('resEditResidents').value, 10) || 1;
       apt.notes = document.getElementById('resEditNotes').value.trim();
 
       saveState();
       closeModal();
       renderApp();
-      showToast('تم حفظ بياناتك وكلمة المرور ومزامنتها بنجاح ✅');
+      showToast('تم حفظ بياناتك الشخصية وكلمة المرور ومزامنتها بنجاح ✅');
     }
 
     function renderResidentPayScreen() {
@@ -4195,6 +4315,75 @@
                 </div>
               </div>
 
+              <div>
+                <label class="block font-bold text-slate-800 mb-1.5">اشتراك الشقة المقيمة الافتراضي (ج.م)</label>
+                <input type="number" id="setResidentFee" min="0" required value="${s.residentFee || 100}"
+                  class="w-full px-4 py-3 rounded-xl border border-slate-300 font-extrabold text-base text-emerald-700" />
+              </div>
+
+              <div>
+                <label class="block font-bold text-slate-800 mb-1.5">اشتراك الشقة غير المقيمة الافتراضي (ج.م)</label>
+                <input type="number" id="setNonResidentFee" min="0" required value="${s.nonResidentFee || 50}"
+                  class="w-full px-4 py-3 rounded-xl border border-slate-300 font-extrabold text-base text-amber-700" />
+              </div>
+
+              <div>
+                <label class="block font-bold text-slate-800 mb-1.5">الشهر النشط للتحصيل</label>
+                <select id="setCurrentMonth" class="w-full px-4 py-3 rounded-xl border border-slate-300 font-bold text-base">
+                  ${months.map(m => `<option value="${m}" ${m === s.currentMonth ? 'selected' : ''}>${m}</option>`).join('')}
+                </select>
+              </div>
+
+              <div>
+                <label class="block font-bold text-slate-800 mb-1.5">عنوان الدفع InstaPay</label>
+                <input type="text" id="setInstapay" required value="${s.instapayAddress || ''}" dir="ltr"
+                  class="w-full px-4 py-3 rounded-xl border border-slate-300 font-bold text-base text-left" />
+              </div>
+
+              <div>
+                <label class="block font-bold text-slate-800 mb-1.5">هاتف InstaPay / الإدارة</label>
+                <input type="tel" id="setInstapayPhone" value="${s.instapayPhone || ''}" dir="ltr"
+                  class="w-full px-4 py-3 rounded-xl border border-slate-300 font-bold text-base text-left" />
+              </div>
+
+              <div>
+                <label class="block font-bold text-slate-800 mb-1.5">رمز الإدارة الاحتياطي (Admin PIN)</label>
+                <input type="text" id="setAdminPin" value="${s.adminPin || '1234'}" dir="ltr"
+                  class="w-full px-4 py-3 rounded-xl border border-slate-300 font-bold text-base text-left" />
+              </div>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+              <div class="flex items-center justify-between flex-wrap gap-2">
+                <h3 class="font-extrabold text-slate-900">☁️ إعدادات المزامنة السحابية</h3>
+                <label class="inline-flex items-center gap-2 font-bold text-sm text-emerald-900 cursor-pointer">
+                  <input type="checkbox" id="setCloudEnabled" ${cfg.enabled ? 'checked' : ''} class="w-4 h-4 accent-primary-600" />
+                  <span>تفعيل المزامنة التلقائية</span>
+                </label>
+              </div>
+
+              <div>
+                <label class="block font-bold text-sm text-slate-700 mb-1">مزود السحابة</label>
+                <select id="setCloudProvider" onchange="toggleCloudProviderFields(this.value)"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-sm">
+                  <option value="rest" ${cfg.provider !== 'supabase' ? 'selected' : ''}>JSONBin / REST API</option>
+                  <option value="supabase" ${cfg.provider === 'supabase' ? 'selected' : ''}>Supabase</option>
+                </select>
+              </div>
+
+              <div id="cloudRestFields" class="${cfg.provider === 'supabase' ? 'hidden' : ''} space-y-3">
+                <div>
+                  <label class="block font-bold text-sm text-slate-700 mb-1">رابط REST / JSONBin URL</label>
+                  <input type="url" id="setRestUrl" value="${cfg.restUrl || ''}" dir="ltr"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-mono text-left" />
+                </div>
+                <div>
+                  <label class="block font-bold text-sm text-slate-700 mb-1">مفتاح API Key</label>
+                  <input type="password" id="setRestApiKey" value="${cfg.restApiKey || ''}" dir="ltr"
+                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-mono text-left" />
+                </div>
+              </div>
+
               <div id="cloudSupabaseFields" class="${cfg.provider === 'supabase' ? '' : 'hidden'} space-y-3">
                 <div>
                   <label class="block font-bold text-sm text-slate-700 mb-1">رابط مشروع Supabase (Project URL)</label>
@@ -4234,6 +4423,79 @@
               حفظ كافة الإعدادات ومزامنتها ☁️
             </button>
           </form>
+
+          <div class="bg-white p-6 rounded-3xl border-2 border-emerald-200 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-xl font-extrabold text-slate-900">📋 تعديل شامل لبيانات وتفاصيل جميع الشقق (1 إلى 24)</h2>
+                <p class="text-sm text-slate-600">عدّل أسماء السكان، أرقام الهواتف، جهات العمل، حالة الإقامة، الاشتراكات، وكلمات المرور مباشرة من مكان واحد.</p>
+              </div>
+              <button type="button" onclick="saveAllApartmentsDirectoryTable()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-sm">
+                💾 حفظ جميع تعديلات الشقق
+              </button>
+            </div>
+
+            <div class="overflow-x-auto rounded-2xl border border-slate-200 max-h-[520px]">
+              <table class="w-full text-right border-collapse text-sm">
+                <thead class="bg-slate-100 text-slate-800 sticky top-0 z-10">
+                  <tr>
+                    <th class="py-3 px-2.5 whitespace-nowrap">شقة</th>
+                    <th class="py-3 px-2.5 min-w-[160px]">اسم الساكن / المالك</th>
+                    <th class="py-3 px-2.5 min-w-[130px]">الهاتف</th>
+                    <th class="py-3 px-2.5 min-w-[140px]">جهة العمل</th>
+                    <th class="py-3 px-2.5 min-w-[115px]">الإقامة</th>
+                    <th class="py-3 px-2.5 min-w-[95px]">الاشتراك</th>
+                    <th class="py-3 px-2.5 min-w-[115px]">الباسوورد</th>
+                    <th class="py-3 px-2.5 whitespace-nowrap">تفاصيل</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 bg-white">
+                  ${appState.apartments.map(apt => {
+                    const resType = getAptResidencyType(apt);
+                    const fee = getAptMonthlyFee(apt);
+                    return `
+                      <tr class="hover:bg-slate-50">
+                        <td class="py-2 px-2.5 font-extrabold text-slate-900 whitespace-nowrap">#${apt.number}</td>
+                        <td class="py-2 px-2">
+                          <input type="text" id="bulkAptName_${apt.number}" value="${apt.ownerName || ''}"
+                            class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold text-slate-900" />
+                        </td>
+                        <td class="py-2 px-2">
+                          <input type="tel" id="bulkAptPhone_${apt.number}" value="${apt.phone || ''}"
+                            class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold text-slate-900" />
+                        </td>
+                        <td class="py-2 px-2">
+                          <input type="text" id="bulkAptWork_${apt.number}" value="${apt.workplace || ''}" placeholder="جهة العمل..."
+                            class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-800" />
+                        </td>
+                        <td class="py-2 px-2">
+                          <select id="bulkAptRes_${apt.number}" onchange="onBulkTableResidencyChange(${apt.number}, this.value)"
+                            class="w-full px-2 py-1.5 rounded-lg border border-slate-300 font-bold text-slate-800">
+                            <option value="مقيمة" ${resType === 'مقيمة' ? 'selected' : ''}>مقيمة</option>
+                            <option value="غير مقيمة" ${resType === 'غير مقيمة' ? 'selected' : ''}>غير مقيمة</option>
+                          </select>
+                        </td>
+                        <td class="py-2 px-2">
+                          <input type="number" id="bulkAptFee_${apt.number}" min="0" value="${fee}"
+                            class="w-full px-2 py-1.5 rounded-lg border border-primary-300 font-extrabold text-primary-800" />
+                        </td>
+                        <td class="py-2 px-2">
+                          <input type="text" id="bulkAptPass_${apt.number}" value="${apt.password || ''}" placeholder="فارغ"
+                            class="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-slate-800" />
+                        </td>
+                        <td class="py-2 px-2.5 whitespace-nowrap">
+                          <button type="button" onclick="openApartmentDetailsModal(${apt.number})"
+                            class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs">
+                            ملف كامل
+                          </button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
 
           <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-6">
             <h2 class="text-xl font-extrabold text-slate-900">🎛️ تخصيص قوائم التطبيق (الصيانة، المصاريف، الشهور)</h2>
@@ -4378,6 +4640,10 @@
       appState.settings.monthlyFee = appState.settings.residentFee;
       appState.settings.currentMonth = document.getElementById('setCurrentMonth').value;
       appState.settings.instapayAddress = document.getElementById('setInstapay').value.trim();
+      const instapayPhoneEl = document.getElementById('setInstapayPhone');
+      if (instapayPhoneEl) {
+        appState.settings.instapayPhone = instapayPhoneEl.value.trim();
+      }
       appState.settings.adminPin = (document.getElementById('setAdminPin').value || '1234').trim();
 
       appState.apartments.forEach(apt => {
@@ -4404,6 +4670,55 @@
       if (appState.settings.cloudSync.enabled) {
         pushStateToCloud(appState, false);
       }
+    }
+
+    function onBulkTableResidencyChange(aptNum, resVal) {
+      const feeEl = document.getElementById(`bulkAptFee_${aptNum}`);
+      if (!feeEl) return;
+      const resFee = Number(appState.settings.residentFee) || 100;
+      const nonResFee = Number(appState.settings.nonResidentFee) || 50;
+      feeEl.value = resVal === 'غير مقيمة' ? nonResFee : resFee;
+    }
+
+    function saveAllApartmentsDirectoryTable() {
+      appState.apartments.forEach(apt => {
+        const nameEl = document.getElementById(`bulkAptName_${apt.number}`);
+        const phoneEl = document.getElementById(`bulkAptPhone_${apt.number}`);
+        const workEl = document.getElementById(`bulkAptWork_${apt.number}`);
+        const resEl = document.getElementById(`bulkAptRes_${apt.number}`);
+        const feeEl = document.getElementById(`bulkAptFee_${apt.number}`);
+        const passEl = document.getElementById(`bulkAptPass_${apt.number}`);
+
+        if (nameEl && nameEl.value.trim()) {
+          apt.ownerName = nameEl.value.trim();
+        }
+        if (phoneEl) {
+          const cleaned = normalizeEgyptianPhone(phoneEl.value);
+          apt.phone = cleaned;
+          apt.altPhones = cleaned
+            ? Array.from(new Set([cleaned, ...(apt.altPhones || []).slice(1)]))
+            : (apt.altPhones || []).slice(1);
+        }
+        if (workEl) {
+          apt.workplace = workEl.value.trim();
+        }
+        if (resEl) {
+          apt.residencyStatus = resEl.value === 'غير مقيمة' ? 'غير مقيمة' : 'مقيمة';
+        }
+        if (feeEl) {
+          const parsedFee = parseFloat(feeEl.value);
+          if (!Number.isNaN(parsedFee)) {
+            syncAptFeeAcrossHistory(apt, parsedFee);
+          }
+        }
+        if (passEl) {
+          apt.password = passEl.value.trim();
+        }
+      });
+
+      saveState();
+      renderApp();
+      showToast('تم حفظ جميع تعديلات وتفاصيل الشقق الـ 24 ومزامنتها بنجاح ✅');
     }
 
     function confirmResetModal() {
