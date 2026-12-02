@@ -276,55 +276,6 @@
       }
     }
 
-    function generateSampleReceiptImage(aptNum, ownerName, amount, month, refCode) {
-      try {
-        const canvas = document.createElement('canvas');
-        canvas.width = 560;
-        canvas.height = 720;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return '';
-
-        ctx.fillStyle = '#f8fafc';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-        ctx.fillStyle = '#047857';
-        ctx.fillRect(0, 0, canvas.width, 120);
-
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 28px Tajawal, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText('إيصال تحويل InstaPay', canvas.width / 2, 55);
-        ctx.font = '18px Tajawal, sans-serif';
-        ctx.fillText('عمارة زهرة العاصمة 319', canvas.width / 2, 90);
-
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(36, 150, canvas.width - 72, 460);
-        ctx.strokeStyle = '#cbd5e1';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(36, 150, canvas.width - 72, 460);
-
-        ctx.fillStyle = '#0f172a';
-        ctx.textAlign = 'right';
-        ctx.font = 'bold 22px Tajawal, sans-serif';
-        ctx.fillText(`رقم الشقة: ${aptNum}`, canvas.width - 65, 210);
-        ctx.fillText(`الاسم: ${ownerName}`, canvas.width - 65, 265);
-        ctx.fillText(`الشهر: ${month}`, canvas.width - 65, 320);
-
-        ctx.fillStyle = '#047857';
-        ctx.font = 'bold 30px Tajawal, sans-serif';
-        ctx.fillText(`المبلغ المحوّل: ${amount} ج.م`, canvas.width - 65, 390);
-
-        ctx.fillStyle = '#475569';
-        ctx.font = '18px Tajawal, sans-serif';
-        ctx.fillText(`رقم المرجع: ${refCode || 'IPN-000000'}`, canvas.width - 65, 455);
-        ctx.fillText('الحالة: بانتظار تأكيد اتحاد الملاك', canvas.width - 65, 505);
-
-        return canvas.toDataURL('image/jpeg', 0.8);
-      } catch (err) {
-        return '';
-      }
-    }
-
     function createInitialData() {
       const apartments = REAL_APARTMENTS_DIRECTORY.map(o => {
         const aptFee = Number(o.fee) || (o.residency === 'غير مقيمة' ? 50 : 100);
@@ -458,6 +409,33 @@
           window.history.replaceState(window.history.state, '', url.toString());
         }
       } catch (e) {}
+    }
+
+    function isResidentPortalLocked() {
+      if (currentUser && currentUser.role === 'resident') return true;
+      try {
+        if (window.location && window.location.search) {
+          const params = new URLSearchParams(window.location.search);
+          if (normalizeRoleValue(params.get('role')) === 'resident') return true;
+        }
+        if (window.location && window.location.hash) {
+          const rawHash = window.location.hash.replace(/^#/, '');
+          if (normalizeRoleValue(rawHash) === 'resident') return true;
+          const hashQuery = rawHash.startsWith('?') ? rawHash.slice(1) : rawHash;
+          const hashParams = new URLSearchParams(hashQuery);
+          if (normalizeRoleValue(hashParams.get('role')) === 'resident') return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+
+    function logoutResidentSession() {
+      currentUser = { role: 'resident', aptNumber: null };
+      activeTab = 'my_apt';
+      persistRoleSafely('resident');
+      closeModal();
+      renderApp();
+      showToast('تم تسجيل الخروج من حساب الشقة، يمكنك الدخول مرة أخرى كساكن فقط 🏠', 'info');
     }
 
     function loadState() {
@@ -1144,10 +1122,94 @@
      * 7. شاشة تبديل الحساب / تسجيل الدخول (أدمن أو ساكن) + روابط المشاركة
      *************************************************************************/
     function openRoleSwitcherModal() {
-      const adminLink = getRoleUrl('admin');
+      const residentLocked = isResidentPortalLocked();
       const residentLink = getRoleUrl('resident');
       const shareInviteText = `أهلاً بكم سكان عمارة زهرة العاصمة 319 🏢\nيمكنكم متابعة اشتراكات شقتكم، الدفع عبر InstaPay ورفع الإيصال، وتقديم طلبات الصيانة ومتابعة الإعلانات عبر الرابط التالي:\n${residentLink}\n\nالدخول يكون برقم الشقة (1 إلى 24) وكلمة المرور (أو إنشاء كلمة مرور جديدة في أول دخول).`;
 
+      if (residentLocked) {
+        const loggedApt = currentUser && currentUser.aptNumber
+          ? appState.apartments.find(a => a.number === currentUser.aptNumber)
+          : null;
+
+        const html = `
+          <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <h2 class="text-xl font-extrabold text-slate-900">🏠 حساب الساكن — زهرة العاصمة 319</h2>
+            <button onclick="closeModal()" class="w-10 h-10 rounded-xl bg-slate-200 hover:bg-slate-300 font-bold text-lg">✕</button>
+          </div>
+          <div class="p-5 overflow-y-auto space-y-5">
+            <div class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-3">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <h3 class="text-lg font-extrabold text-emerald-950">
+                    ${loggedApt ? `مسجل الدخول حالياً: شقة ${loggedApt.number} (${loggedApt.ownerName})` : 'بوابة السكان فقط'}
+                  </h3>
+                  <p class="text-sm text-emerald-800">هذا الرابط مخصص لدخول السكان برقم الشقة وكلمة المرور فقط.</p>
+                </div>
+                ${loggedApt ? `
+                  <button type="button" onclick="logoutResidentSession()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm">
+                    تسجيل خروج من الشقة
+                  </button>
+                ` : ''}
+              </div>
+              <div class="flex flex-col sm:flex-row gap-2 pt-1">
+                <button type="button" onclick="copyTextToClipboard(${JSON.stringify(shareInviteText)}, 'تم نسخ رسالة الدعوة للجيران 📋')"
+                  class="flex-1 py-2.5 px-3 rounded-xl bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-sm">
+                  📋 نسخ رابط ودعوة الجيران
+                </button>
+                <button type="button" onclick="openWhatsAppWithMessage('', ${JSON.stringify(shareInviteText)})"
+                  class="flex-1 py-2.5 px-3 rounded-xl bg-green-600 hover:bg-green-700 text-white font-extrabold text-sm">
+                  💬 مشاركة على واتساب
+                </button>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-2xl border-2 border-primary-600 bg-white space-y-4">
+              <div>
+                <h3 class="text-lg font-extrabold text-slate-900">🏠 دخول ساكن (برقم الشقة وكلمة المرور)</h3>
+                <p class="text-base text-slate-600 mt-1">إذا كانت هذه أول مرة تدخل فيها، اكتب رقم شقتك وأنشئ كلمة مرور جديدة ليتم حفظها ومزامنتها تلقائياً.</p>
+              </div>
+
+              <div id="residentAuthStatusBanner" class="p-3 rounded-2xl bg-slate-100 border border-slate-200 text-sm font-bold text-slate-700">
+                أدخل رقم الشقة (1 إلى 24) للتحقق من حالة كلمة المرور.
+              </div>
+
+              <form onsubmit="handleResidentLogin(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label class="block font-bold text-slate-800 mb-1.5">رقم الشقة (1 إلى 24)</label>
+                  <input type="number" id="loginAptNum" min="1" max="24" required value="${currentUser.aptNumber || 1}"
+                    oninput="syncResidentAuthFormState()"
+                    class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-primary-600 focus:outline-none text-base font-bold" />
+                </div>
+                <div>
+                  <label id="loginAptPassLabel" class="block font-bold text-slate-800 mb-1.5">كلمة المرور (الباسوورد)</label>
+                  <input type="password" id="loginAptPass" required minlength="4" placeholder="أدخل كلمة المرور..."
+                    class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-primary-600 focus:outline-none text-base font-bold" />
+                </div>
+                <div id="residentConfirmPassWrap" class="hidden sm:col-span-2">
+                  <label class="block font-bold text-slate-800 mb-1.5">تأكيد كلمة المرور الجديدة (لأول دخول)</label>
+                  <input type="password" id="loginAptPassConfirm" minlength="4" placeholder="أعد كتابة كلمة المرور..."
+                    class="w-full px-4 py-3 rounded-xl border border-primary-300 bg-emerald-50/40 focus:border-primary-600 focus:outline-none text-base font-bold" />
+                </div>
+                <div class="sm:col-span-2 flex flex-wrap items-center justify-end gap-2 pt-1">
+                  <button type="submit" id="residentAuthSubmitBtn" class="px-6 py-3 rounded-xl bg-primary-600 hover:bg-primary-700 text-white font-bold text-base">
+                    تسجيل دخول الساكن
+                  </button>
+                </div>
+                <div class="sm:col-span-2 flex justify-end">
+                  <button type="button" onclick="openForgotPasswordModal()" class="text-sm font-extrabold text-indigo-700 hover:underline">
+                    🔑 نسيت كلمة المرور؟ (إعادة تعيين وتأكيد عبر واتساب)
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        `;
+        openModal(html);
+        setTimeout(() => syncResidentAuthFormState(), 0);
+        return;
+      }
+
+      const adminLink = getRoleUrl('admin');
       const html = `
         <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
           <h2 class="text-xl font-extrabold text-slate-900">الحسابات وروابط المشاركة</h2>
@@ -1338,7 +1400,7 @@
 
     function openForgotPasswordModal() {
       const prefillNumEl = document.getElementById('loginAptNum');
-      const prefillNum = prefillNumEl && prefillNumEl.value ? parseInt(prefillNumEl.value, 10) : 4;
+      const prefillNum = prefillNumEl && prefillNumEl.value ? parseInt(prefillNumEl.value, 10) : 1;
 
       openModal(`
         <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
@@ -1357,7 +1419,7 @@
             </div>
             <div>
               <label class="block font-bold text-slate-800 mb-1">رقم التليفون المسجل للشقة</label>
-              <input type="tel" id="forgotAptPhone" required placeholder="مثال: 01093111301"
+              <input type="tel" id="forgotAptPhone" required placeholder="مثال: 01097781396"
                 class="w-full px-4 py-3 rounded-xl border border-slate-300 font-bold text-base" />
             </div>
             <div>
@@ -1673,7 +1735,7 @@
         roleBtnText.textContent = `شقة ${apt.number}`;
       } else {
         roleSub.textContent = `بوابة السكان • ${appState.settings.currentMonth}`;
-        roleBtnText.textContent = 'دخول / تبديل';
+        roleBtnText.textContent = 'دخول ساكن';
       }
 
       const desktopNav = document.getElementById('desktopNavItems');
@@ -1766,7 +1828,7 @@
             </button>
           ` : ''}
           <button onclick="closeModal(); openRoleSwitcherModal()" class="p-4 rounded-2xl bg-primary-50 border border-primary-200 flex items-center gap-3 text-lg font-bold text-primary-800">
-            <span>👤</span> <span>الحسابات وروابط المشاركة</span>
+            <span>👤</span> <span>${currentUser.role === 'resident' ? 'حساب الساكن / تسجيل الخروج' : 'الحسابات وروابط المشاركة'}</span>
           </button>
         </div>
       `, 'max-w-md');
@@ -1853,7 +1915,6 @@
             </div>
           </div>
 
-          <!-- قسم الإعلانات -->
           <div class="space-y-4">
             <h3 class="text-xl font-extrabold text-slate-900">📌 الإعلانات الرسمية (${list.length})</h3>
             ${list.length === 0
@@ -1889,7 +1950,6 @@
             }
           </div>
 
-          <!-- قسم الاقتراحات والتصويت -->
           <div class="space-y-4 pt-2">
             <h3 class="text-xl font-extrabold text-slate-900">💡 اقتراحات السكان واستطلاعات الرأي (${suggestions.length})</h3>
             ${suggestions.length === 0
