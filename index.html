@@ -191,6 +191,19 @@
       }
     }
 
+    function syncInstallBtnVisibility() {
+      const installBtn = document.getElementById('pwaInstallBtn');
+      if (!installBtn) return;
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      if (isStandalone) {
+        installBtn.classList.add('hidden');
+        return;
+      }
+      if (deferredPwaPrompt) {
+        installBtn.classList.remove('hidden');
+      }
+    }
+
     function initPwaSupport() {
       const appleIcon = createAppIconDataUrl(180);
       if (appleIcon) {
@@ -201,20 +214,28 @@
       }
 
       if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-          navigator.serviceWorker.register('./sw.js', { scope: './' }).then((reg) => {
-            if (reg && reg.update) reg.update();
-          }).catch((err) => {
-            console.warn('Service Worker registration note:', err);
-          });
+        window.addEventListener('load', async () => {
+          try {
+            const swUrl = new URL('./sw.js', window.location.href);
+            const checkRes = await fetch(swUrl.toString(), { cache: 'no-store' });
+            if (!checkRes.ok) {
+              // إذا لم يكن sw.js متوفراً بعد على السيرفر، لا نرمي خطأ يوقف واجهة التطبيق
+              return;
+            }
+            const reg = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+            if (reg && reg.update) {
+              reg.update().catch(() => {});
+            }
+          } catch (err) {
+            console.warn('Service Worker optional registration skipped:', err);
+          }
         });
       }
 
       window.addEventListener('beforeinstallprompt', (e) => {
         e.preventDefault();
         deferredPwaPrompt = e;
-        const installBtn = document.getElementById('pwaInstallBtn');
-        if (installBtn) installBtn.classList.remove('hidden');
+        syncInstallBtnVisibility();
       });
 
       window.addEventListener('appinstalled', () => {
@@ -230,12 +251,16 @@
         showToast('افتح قائمة المتصفح (⋮) واختر "تثبيت التطبيق" أو "الإضافة إلى الشاشة الرئيسية"', 'info');
         return;
       }
-      deferredPwaPrompt.prompt();
-      const choice = await deferredPwaPrompt.userChoice;
-      if (choice && choice.outcome === 'accepted') {
-        deferredPwaPrompt = null;
-        const installBtn = document.getElementById('pwaInstallBtn');
-        if (installBtn) installBtn.classList.add('hidden');
+      try {
+        deferredPwaPrompt.prompt();
+        const choice = await deferredPwaPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          deferredPwaPrompt = null;
+          const installBtn = document.getElementById('pwaInstallBtn');
+          if (installBtn) installBtn.classList.add('hidden');
+        }
+      } catch (e) {
+        showToast('افتح قائمة المتصفح (⋮) واختر "تثبيت التطبيق"', 'info');
       }
     }
 
@@ -851,6 +876,12 @@
     }
 
     function showErrorFallback(errMessage) {
+      const msgStr = String(errMessage || '').toLowerCase();
+      // تجاهل أي رسائل أو أخطاء خاصة بـ ServiceWorker حتى لا تظهر شاشة خطأ أثناء العرض
+      if (msgStr.includes('serviceworker') || msgStr.includes('service worker') || msgStr.includes('script evaluation failed')) {
+        console.warn('Suppressed ServiceWorker notice:', errMessage);
+        return;
+      }
       const overlay = document.getElementById('errorFallbackOverlay');
       const details = document.getElementById('errorDetailsBox');
       if (details) details.textContent = errMessage || 'خطأ غير محدد';
@@ -1813,6 +1844,7 @@
         headerTitle.textContent = appState.settings.buildingName || 'زهرة العاصمة 319';
       }
       syncHeaderBuildingLogo();
+      syncInstallBtnVisibility();
 
       const subtitle = document.getElementById('roleSubtitle');
       const roleBtnText = document.getElementById('currentRoleBtnText');
@@ -4881,7 +4913,7 @@
         }
         bindInteractiveControls();
         renderApp();
-        if (appState && appState.settings && appState.settings.cloudSync && appState.settings.cloudSync.enabled) {
+        if (appState && appState.settings && appState.settings.cloudSync && appState.settings.cloudSync.enabled && navigator.onLine !== false) {
           pullStateFromCloud(false);
         }
       } catch (err) {
