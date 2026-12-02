@@ -86,7 +86,9 @@
     <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
       <!-- شعار واسم العمارة -->
       <div class="flex items-center gap-3">
-        <div class="w-11 h-11 rounded-2xl bg-primary-600 text-white flex items-center justify-center text-2xl shadow-sm shrink-0">
+        <div id="headerBuildingLogo" onclick="if (currentUser && currentUser.role === 'admin') openLogoPickerModal();"
+          class="w-11 h-11 rounded-2xl bg-primary-600 text-white flex items-center justify-center text-2xl shadow-sm shrink-0 overflow-hidden transition"
+          title="شعار العمارة">
           🏢
         </div>
         <div>
@@ -380,6 +382,7 @@
         },
         settings: {
           buildingName: 'زهرة العاصمة 319',
+          buildingLogo: '🏢',
           monthlyFee: 100,
           residentFee: 100,
           nonResidentFee: 50,
@@ -477,6 +480,7 @@
           const parsed = JSON.parse(raw);
           const defaults = createInitialData();
           parsed.settings = Object.assign({}, defaults.settings, parsed.settings || {});
+          if (!parsed.settings.buildingLogo) parsed.settings.buildingLogo = '🏢';
           const savedCloud = (parsed.settings && parsed.settings.cloudSync) || {};
           parsed.settings.cloudSync = Object.assign({}, DEFAULT_CLOUD_CONFIG, savedCloud);
           if (!parsed.settings.cloudSync.restUrl) {
@@ -1463,11 +1467,12 @@
     }
 
     function renderResidentLoginPrompt() {
+      const logoHtml = renderBuildingLogoContent('w-16 h-16 rounded-2xl bg-primary-100 text-primary-700 text-3xl');
       return `
         <div class="max-w-xl mx-auto bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm space-y-5">
           <div class="text-center space-y-2">
-            <div class="w-16 h-16 mx-auto rounded-2xl bg-primary-100 text-primary-700 flex items-center justify-center text-3xl">🏠</div>
-            <h2 class="text-2xl font-extrabold text-slate-900">تسجيل الدخول — عمارة زهرة العاصمة 319</h2>
+            <div class="mx-auto flex items-center justify-center overflow-hidden ${logoHtml.wrapperClass}">${logoHtml.inner}</div>
+            <h2 class="text-2xl font-extrabold text-slate-900">تسجيل الدخول — ${appState.settings.buildingName || 'عمارة زهرة العاصمة 319'}</h2>
             <p class="text-base text-slate-600">أدخل رقم شقتك (1 إلى 24) وكلمة المرور للوصول إلى حسابك.</p>
           </div>
 
@@ -1568,192 +1573,299 @@
     /*************************************************************************
      * 9. بناء قوائم التنقل وتحديث الواجهة الرئيسية
      *************************************************************************/
+    const SUGGESTED_BUILDING_LOGOS = ['🏢', '🏙️', '🏛️', '🏰', '🏡', '🌴', '🌸', '⭐', '🛡️', '💎'];
+
+    function renderBuildingLogoContent(sizeClasses = 'w-11 h-11 rounded-2xl bg-primary-600 text-white text-2xl') {
+      const rawLogo = (appState && appState.settings && appState.settings.buildingLogo) ? String(appState.settings.buildingLogo).trim() : '🏢';
+      const isImage = rawLogo.startsWith('data:image/') || rawLogo.startsWith('http://') || rawLogo.startsWith('https://');
+      if (isImage) {
+        return {
+          wrapperClass: sizeClasses,
+          inner: `<img src="${rawLogo}" alt="شعار العمارة" class="w-full h-full object-cover" onerror="this.style.display='none'; this.parentElement.textContent='🏢';" />`
+        };
+      }
+      return {
+        wrapperClass: sizeClasses,
+        inner: `<span class="leading-none select-none">${rawLogo || '🏢'}</span>`
+      };
+    }
+
+    function syncHeaderBuildingLogo() {
+      const logoEl = document.getElementById('headerBuildingLogo');
+      if (!logoEl) return;
+      const isAdminUser = Boolean(currentUser && currentUser.isAuthenticated && currentUser.role === 'admin');
+      const baseClass = isAdminUser
+        ? 'w-11 h-11 rounded-2xl bg-primary-600 text-white flex items-center justify-center text-2xl shadow-sm shrink-0 overflow-hidden transition cursor-pointer hover:ring-2 hover:ring-primary-400'
+        : 'w-11 h-11 rounded-2xl bg-primary-600 text-white flex items-center justify-center text-2xl shadow-sm shrink-0 overflow-hidden transition';
+      logoEl.className = baseClass;
+      logoEl.title = isAdminUser ? 'اضغط لتغيير شعار (Logo) العمارة' : 'شعار العمارة';
+      const rendered = renderBuildingLogoContent('');
+      logoEl.innerHTML = rendered.inner;
+    }
+
+    function openLogoPickerModal() {
+      if (!currentUser || !currentUser.isAuthenticated || currentUser.role !== 'admin') {
+        showToast('تغيير شعار العمارة متاح للأدمن فقط', 'error');
+        return;
+      }
+      const currentLogo = appState.settings.buildingLogo || '🏢';
+      const isCurrentImage = currentLogo.startsWith('data:image/') || currentLogo.startsWith('http://') || currentLogo.startsWith('https://');
+      const preview = renderBuildingLogoContent('w-16 h-16 rounded-2xl bg-primary-600 text-white text-3xl shadow-sm');
+
+      openModal(`
+        <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+          <h2 class="text-xl font-extrabold text-slate-900">🖼️ تغيير شعار (Logo) العمارة</h2>
+          <button onclick="closeModal()" class="w-10 h-10 rounded-xl bg-slate-200 hover:bg-slate-300 font-bold text-lg">✕</button>
+        </div>
+        <div class="p-5 overflow-y-auto space-y-5">
+          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-center gap-4">
+            <div id="logoModalPreview" class="flex items-center justify-center overflow-hidden ${preview.wrapperClass}">${preview.inner}</div>
+            <div>
+              <p class="font-extrabold text-slate-900 text-base">معاينة الشعار الحالي</p>
+              <p class="text-xs text-slate-600 mt-0.5">يظهر الشعار في الشريط العلوي وصفحة الدخول لجميع المستخدمين.</p>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <label class="block font-bold text-slate-800 text-sm">1. اختر أيقونة جاهزة:</label>
+            <div class="flex flex-wrap gap-2">
+              ${SUGGESTED_BUILDING_LOGOS.map(ic => `
+                <button type="button" onclick="selectPresetBuildingLogo('${ic}')"
+                  class="w-11 h-11 rounded-xl border-2 text-2xl flex items-center justify-center transition ${
+                    !isCurrentImage && currentLogo === ic ? 'border-primary-600 bg-primary-50' : 'border-slate-200 bg-white hover:bg-slate-100'
+                  }">${ic}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          <form onsubmit="saveCustomLogoTextOrUrl(event)" class="space-y-2">
+            <label class="block font-bold text-slate-800 text-sm">2. أو اكتب إيموجي / رمز / رابط صورة (URL):</label>
+            <div class="flex gap-2">
+              <input type="text" id="customLogoInput" value="${!isCurrentImage ? currentLogo : ''}" placeholder="إيموجي أو https://..."
+                class="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 font-bold text-base" />
+              <button type="submit" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm shrink-0">
+                تطبيق
+              </button>
+            </div>
+          </form>
+
+          <div class="space-y-2">
+            <label class="block font-bold text-slate-800 text-sm">3. أو ارفع صورة شعار من جهازك:</label>
+            <input type="file" id="logoFileInput" accept="image/*" onchange="handleUploadBuildingLogoFile(event)"
+              class="w-full p-2.5 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 text-sm" />
+          </div>
+
+          <div class="flex justify-end pt-1">
+            <button type="button" onclick="resetBuildingLogoDefault()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">
+              استعادة الشعار الافتراضي (🏢)
+            </button>
+          </div>
+        </div>
+      `, 'max-w-lg');
+    }
+
+    function applyBuildingLogoValue(newLogoVal) {
+      const cleanVal = String(newLogoVal || '').trim() || '🏢';
+      if (!appState.settings) appState.settings = {};
+      appState.settings.buildingLogo = cleanVal;
+      saveState();
+      syncHeaderBuildingLogo();
+      renderApp();
+      showToast('تم تحديث شعار (Logo) العمارة ومزامنته بنجاح 🖼️');
+    }
+
+    function selectPresetBuildingLogo(icon) {
+      applyBuildingLogoValue(icon);
+      closeModal();
+    }
+
+    function saveCustomLogoTextOrUrl(e) {
+      e.preventDefault();
+      const inputEl = document.getElementById('customLogoInput');
+      if (!inputEl || !inputEl.value.trim()) return;
+      applyBuildingLogoValue(inputEl.value.trim());
+      closeModal();
+    }
+
+    function handleUploadBuildingLogoFile(event) {
+      const file = event && event.target && event.target.files ? event.target.files[0] : null;
+      if (!file) return;
+      compressImageFile(file, (imgData) => {
+        if (!imgData) {
+          showToast('تعذر قراءة صورة الشعار', 'error');
+          return;
+        }
+        applyBuildingLogoValue(imgData);
+        closeModal();
+      });
+    }
+
+    function resetBuildingLogoDefault() {
+      applyBuildingLogoValue('🏢');
+      closeModal();
+    }
+
     function renderNavigation() {
       const headerTitle = document.getElementById('headerBuildingTitle');
       if (headerTitle) {
         headerTitle.textContent = appState.settings.buildingName || 'زهرة العاصمة 319';
       }
+      syncHeaderBuildingLogo();
 
+      const subtitle = document.getElementById('roleSubtitle');
+      const roleBtnText = document.getElementById('currentRoleBtnText');
       const desktopNav = document.getElementById('desktopNav');
       const mobileNav = document.getElementById('mobileNav');
       const quickAddCatBtn = document.getElementById('quickAddCatBtn');
-      const roleSub = document.getElementById('roleSubtitle');
-      const roleBtnText = document.getElementById('currentRoleBtnText');
 
       if (!currentUser || !currentUser.isAuthenticated || !currentUser.aptNumber) {
+        if (subtitle) subtitle.textContent = 'تسجيل الدخول برقم الشقة';
+        if (roleBtnText) roleBtnText.textContent = 'تسجيل الدخول';
         if (quickAddCatBtn) quickAddCatBtn.classList.add('hidden');
         if (desktopNav) desktopNav.classList.add('hidden');
         if (mobileNav) mobileNav.classList.add('hidden');
-        if (roleSub) roleSub.textContent = 'تسجيل الدخول برقم الشقة (1 إلى 24)';
-        if (roleBtnText) roleBtnText.textContent = 'تسجيل الدخول';
         return;
       }
 
-      if (desktopNav) desktopNav.classList.remove('md:block');
-      if (desktopNav) desktopNav.classList.add('hidden', 'md:block');
+      const activeApt = appState.apartments.find(a => a.number === currentUser.aptNumber);
+      const aptLabel = activeApt ? `شقة ${activeApt.number} (${activeApt.ownerName})` : `شقة ${currentUser.aptNumber}`;
+
+      if (currentUser.role === 'admin') {
+        if (subtitle) subtitle.textContent = `${aptLabel} — صلاحية الأدمن`;
+        if (roleBtnText) roleBtnText.textContent = `شقة ${currentUser.aptNumber} (أدمن)`;
+        if (quickAddCatBtn) quickAddCatBtn.classList.remove('hidden');
+      } else {
+        if (subtitle) subtitle.textContent = `${aptLabel} — حساب ساكن`;
+        if (roleBtnText) roleBtnText.textContent = `شقة ${currentUser.aptNumber}`;
+        if (quickAddCatBtn) quickAddCatBtn.classList.add('hidden');
+      }
+
+      if (desktopNav) desktopNav.classList.remove('hidden');
       if (mobileNav) mobileNav.classList.remove('hidden');
 
-      const customCats = getCustomCategories();
-      const adminCustomTabs = customCats.map(c => ({
+      const customCats = getCustomCategories().filter(c => currentUser.role === 'admin' || c.visibleToResidents !== false);
+      const customNavItems = customCats.map(c => ({
         id: `custom_${c.id}`,
         label: c.name,
         icon: c.icon || '📂',
-        isCustom: true
+        badge: ''
       }));
 
-      const residentCustomTabs = customCats
-        .filter(c => c.visibleToResidents !== false)
-        .map(c => ({
-          id: `custom_${c.id}`,
-          label: c.name,
-          icon: c.icon || '📂',
-          isCustom: true
-        }));
-
-      const adminTabs = [
-        { id: 'dashboard', label: 'الرئيسية', icon: '📊' },
-        { id: 'apartments', label: 'الشقق (24)', icon: '🏢' },
-        { id: 'collection', label: 'التحصيل', icon: '💳' },
-        ...adminCustomTabs,
-        { id: 'maintenance', label: 'الصيانة', icon: '🔧' },
-        { id: 'expenses', label: 'المصاريف', icon: '🧾' },
-        { id: 'announcements', label: 'الإعلانات والاقتراحات', icon: '📢' },
-        { id: 'settings', label: 'التحكم والإعدادات', icon: '⚙️' }
-      ];
-
-      const residentTabs = [
-        { id: 'my_apt', label: 'شقتي', icon: '🏠' },
-        { id: 'pay_instapay', label: 'الدفع InstaPay', icon: '💳' },
-        ...residentCustomTabs,
-        { id: 'maintenance', label: 'الصيانة', icon: '🔧' },
-        { id: 'announcements', label: 'الإعلانات والاقتراحات', icon: '📢' }
-      ];
-
-      const tabs = currentUser.role === 'admin' ? adminTabs : residentTabs;
-      if (!tabs.some(t => t.id === activeTab)) {
-        activeTab = tabs[0].id;
-      }
-
-      if (quickAddCatBtn) {
-        if (currentUser.role === 'admin') {
-          quickAddCatBtn.classList.remove('hidden');
-        } else {
-          quickAddCatBtn.classList.add('hidden');
-        }
-      }
-
-      if (currentUser.role === 'admin') {
-        const aptLabel = currentUser.aptNumber === PRIMARY_ADMIN_APT
-          ? 'شقة 4 • الأدمن الأساسي'
-          : `شقة ${currentUser.aptNumber} • أدمن`;
-        roleSub.textContent = `${aptLabel} • ${appState.settings.currentMonth}`;
-        roleBtnText.textContent = `شقة ${currentUser.aptNumber}`;
-      } else {
-        const apt = appState.apartments.find(a => a.number === currentUser.aptNumber);
-        roleSub.textContent = apt ? `شقة ${apt.number} • ${apt.ownerName}` : `شقة ${currentUser.aptNumber}`;
-        roleBtnText.textContent = `شقة ${currentUser.aptNumber}`;
-      }
-
-      const desktopNavItems = document.getElementById('desktopNavItems');
-      desktopNavItems.innerHTML = tabs.map(t => {
-        const active = t.id === activeTab;
-        const pendingBadge = (t.id === 'collection' && currentUser.role === 'admin')
-          ? getPendingReceiptsCountBadge() : '';
-        return `
-          <button onclick="setActiveTab('${t.id}')"
-            class="px-4 py-2.5 rounded-xl font-bold text-base flex items-center gap-2 whitespace-nowrap transition ${
-              active
-                ? 'bg-primary-600 text-white shadow-sm'
-                : 'bg-white text-slate-700 hover:bg-slate-200/70 border border-slate-200'
-            }">
-            <span>${t.icon}</span>
-            <span>${t.label}</span>
-            ${pendingBadge}
-          </button>
-        `;
-      }).join('') + (currentUser.role === 'admin' ? `
-        <button onclick="openCreateCategoryModal()"
-          class="px-3.5 py-2.5 rounded-xl font-bold text-sm flex items-center gap-1.5 whitespace-nowrap bg-slate-900 hover:bg-slate-800 text-white transition shrink-0">
-          <span>➕</span>
-          <span>إضافة قسم</span>
-        </button>
-      ` : '');
-
-      const mobileNavItems = document.getElementById('mobileNavItems');
-      const mobileTabs = currentUser.role === 'admin'
+      const navItems = currentUser.role === 'admin'
         ? [
-            { id: 'dashboard', label: 'الرئيسية', icon: '📊' },
-            { id: 'apartments', label: 'الشقق', icon: '🏢' },
-            { id: 'collection', label: 'التحصيل', icon: '💳' },
-            { id: 'maintenance', label: 'الصيانة', icon: '🔧' },
-            { id: 'expenses', label: 'المصاريف', icon: '🧾' },
-            { id: 'more_menu', label: 'المزيد', icon: '☰' }
+            { id: 'dashboard', label: 'الرئيسية', icon: '📊', badge: '' },
+            { id: 'apartments', label: 'الشقق', icon: '🏠', badge: '' },
+            { id: 'collection', label: 'التحصيل', icon: '💰', badge: getPendingReceiptsCountBadge() },
+            ...customNavItems,
+            { id: 'maintenance', label: 'الصيانة', icon: '🔧', badge: '' },
+            { id: 'expenses', label: 'المصاريف', icon: '🧾', badge: '' },
+            { id: 'announcements', label: 'الإعلانات', icon: '📢', badge: '' },
+            { id: 'settings', label: 'الإعدادات', icon: '⚙️', badge: '' }
           ]
         : [
-            { id: 'my_apt', label: 'شقتي', icon: '🏠' },
-            { id: 'pay_instapay', label: 'الدفع', icon: '💳' },
-            { id: 'maintenance', label: 'الصيانة', icon: '🔧' },
-            { id: 'announcements', label: 'الإعلانات', icon: '📢' },
-            ...(residentCustomTabs.length ? [{ id: 'more_menu', label: 'الأقسام', icon: '📂' }] : [])
+            { id: 'my_apt', label: 'شقتي', icon: '🏠', badge: '' },
+            { id: 'pay_instapay', label: 'الدفع InstaPay', icon: '💳', badge: '' },
+            ...customNavItems,
+            { id: 'maintenance', label: 'الصيانة', icon: '🔧', badge: '' },
+            { id: 'announcements', label: 'الإعلانات', icon: '📢', badge: '' }
           ];
 
-      mobileNavItems.innerHTML = mobileTabs.map(t => {
-        const active = t.id === activeTab || (t.id === 'more_menu' && (activeTab === 'announcements' || activeTab === 'settings' || activeTab.startsWith('custom_')));
-        return `
-          <button onclick="${t.id === 'more_menu' ? 'openMobileMoreMenu()' : `setActiveTab('${t.id}')`}"
-            class="flex-1 py-2 px-1 rounded-xl flex flex-col items-center justify-center gap-0.5 transition ${
-              active ? 'text-primary-700 bg-primary-50 font-extrabold' : 'text-slate-600 font-bold'
-            }">
-            <span class="text-xl leading-none">${t.icon}</span>
-            <span class="text-xs sm:text-sm">${t.label}</span>
-          </button>
-        `;
-      }).join('');
+      const desktopContainer = document.getElementById('desktopNavItems');
+      if (desktopContainer) {
+        desktopContainer.innerHTML = navItems.map(item => {
+          const isActive = activeTab === item.id;
+          return `
+            <button type="button" onclick="setActiveTab('${item.id}')"
+              class="px-4 py-2 rounded-xl font-bold text-base flex items-center gap-2 whitespace-nowrap transition ${
+                isActive
+                  ? 'bg-primary-600 text-white shadow-sm'
+                  : 'bg-white text-slate-700 hover:bg-slate-100 border border-slate-200'
+              }">
+              <span>${item.icon}</span>
+              <span>${item.label}</span>
+              ${item.badge || ''}
+            </button>
+          `;
+        }).join('');
+      }
+
+      const mobileContainer = document.getElementById('mobileNavItems');
+      if (mobileContainer) {
+        const primaryMobileItems = navItems.slice(0, 4);
+        const mobileTabs = [...primaryMobileItems, { id: 'more', label: 'المزيد', icon: '☰', badge: '' }];
+        mobileContainer.innerHTML = mobileTabs.map(item => {
+          const isActive = item.id !== 'more' && activeTab === item.id;
+          const clickAction = item.id === 'more' ? 'openMobileMoreMenu()' : `setActiveTab('${item.id}')`;
+          return `
+            <button type="button" onclick="${clickAction}"
+              class="flex-1 py-2 px-1 rounded-xl flex flex-col items-center justify-center gap-1 font-bold text-xs transition ${
+                isActive ? 'text-primary-700 bg-primary-50' : 'text-slate-600 hover:bg-slate-50'
+              }">
+              <span class="text-xl leading-none">${item.icon}</span>
+              <span class="truncate max-w-[70px]">${item.label}</span>
+            </button>
+          `;
+        }).join('');
+      }
     }
 
     function getPendingReceiptsCountBadge() {
-      const count = appState.receipts.filter(r => r.status === 'قيد المراجعة').length;
+      const count = (appState && Array.isArray(appState.receipts))
+        ? appState.receipts.filter(r => r.status === 'قيد المراجعة').length
+        : 0;
       if (!count) return '';
-      return `<span class="bg-amber-400 text-slate-950 text-xs font-extrabold px-2 py-0.5 rounded-full">${count}</span>`;
-    }
-
-    function openMobileMoreMenu() {
-      const customCats = getCustomCategories().filter(c => currentUser.role === 'admin' || c.visibleToResidents !== false);
-      const customHtml = customCats.map(c => `
-        <button onclick="closeModal(); setActiveTab('custom_${c.id}')" class="p-4 rounded-2xl bg-emerald-50/70 hover:bg-emerald-100 border border-emerald-200 flex items-center gap-3 text-lg font-bold text-emerald-950">
-          <span>${c.icon || '📂'}</span> <span>${c.name}</span>
-        </button>
-      `).join('');
-
-      openModal(`
-        <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-          <h2 class="text-xl font-extrabold">الأقسام والإعدادات</h2>
-          <button onclick="closeModal()" class="w-10 h-10 rounded-xl bg-slate-200 font-bold">✕</button>
-        </div>
-        <div class="p-5 grid grid-cols-1 gap-3 overflow-y-auto">
-          ${customHtml}
-          ${currentUser.role === 'admin' ? `
-            <button onclick="closeModal(); openCreateCategoryModal()" class="p-4 rounded-2xl bg-slate-900 text-white flex items-center gap-3 text-lg font-bold">
-              <span>➕</span> <span>إنشاء قسم / تصنيف جديد</span>
-            </button>
-            <button onclick="closeModal(); setActiveTab('announcements')" class="p-4 rounded-2xl bg-slate-50 hover:bg-primary-50 border border-slate-200 flex items-center gap-3 text-lg font-bold">
-              <span>📢</span> <span>إعلانات واقتراحات العمارة</span>
-            </button>
-            <button onclick="closeModal(); setActiveTab('settings')" class="p-4 rounded-2xl bg-slate-50 hover:bg-primary-50 border border-slate-200 flex items-center gap-3 text-lg font-bold">
-              <span>⚙️</span> <span>لوحة التحكم والإعدادات</span>
-            </button>
-          ` : ''}
-          <button onclick="closeModal(); openRoleSwitcherModal()" class="p-4 rounded-2xl bg-primary-50 border border-primary-200 flex items-center gap-3 text-lg font-bold text-primary-800">
-            <span>👤</span> <span>تبديل الحساب / تسجيل الدخول</span>
-          </button>
-        </div>
-      `, 'max-w-md');
+      return `<span class="px-2 py-0.5 rounded-full text-xs font-extrabold bg-amber-400 text-slate-950">${count}</span>`;
     }
 
     function setActiveTab(tabId) {
+      if (!tabId) return;
       activeTab = tabId;
       renderApp();
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function openMobileMoreMenu() {
+      if (!currentUser || !currentUser.isAuthenticated) {
+        renderApp();
+        setTimeout(() => syncResidentAuthFormState(), 0);
+        return;
+      }
+
+      const customCats = getCustomCategories().filter(c => currentUser.role === 'admin' || c.visibleToResidents !== false);
+      const extraTabs = currentUser.role === 'admin'
+        ? [
+            { id: 'dashboard', label: 'الرئيسية', icon: '📊' },
+            { id: 'apartments', label: 'الشقق', icon: '🏠' },
+            { id: 'collection', label: 'التحصيل', icon: '💰' },
+            ...customCats.map(c => ({ id: `custom_${c.id}`, label: c.name, icon: c.icon || '📂' })),
+            { id: 'maintenance', label: 'الصيانة', icon: '🔧' },
+            { id: 'expenses', label: 'المصاريف', icon: '🧾' },
+            { id: 'announcements', label: 'الإعلانات', icon: '📢' },
+            { id: 'settings', label: 'الإعدادات', icon: '⚙️' }
+          ]
+        : [
+            { id: 'my_apt', label: 'شقتي', icon: '🏠' },
+            { id: 'pay_instapay', label: 'الدفع InstaPay', icon: '💳' },
+            ...customCats.map(c => ({ id: `custom_${c.id}`, label: c.name, icon: c.icon || '📂' })),
+            { id: 'maintenance', label: 'الصيانة', icon: '🔧' },
+            { id: 'announcements', label: 'الإعلانات', icon: '📢' }
+          ];
+
+      openModal(`
+        <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+          <h2 class="text-xl font-extrabold text-slate-900">☰ جميع أقسام العمارة</h2>
+          <button onclick="closeModal()" class="w-10 h-10 rounded-xl bg-slate-200 font-bold">✕</button>
+        </div>
+        <div class="p-5 overflow-y-auto grid grid-cols-2 gap-3">
+          ${extraTabs.map(t => `
+            <button type="button" onclick="closeModal(); setActiveTab('${t.id}');"
+              class="p-4 rounded-2xl border-2 ${activeTab === t.id ? 'border-primary-600 bg-primary-50 text-primary-900' : 'border-slate-200 bg-white text-slate-800'} flex items-center gap-3 font-extrabold text-base text-right transition">
+              <span class="text-2xl">${t.icon}</span>
+              <span>${t.label}</span>
+            </button>
+          `).join('')}
+        </div>
+      `, 'max-w-md');
     }
 
     function renderApp() {
@@ -1761,43 +1873,70 @@
         if (!appState || !Array.isArray(appState.apartments)) {
           appState = loadState();
         }
-        updateNotifBadge();
         renderNavigation();
-        const main = document.getElementById('appMain');
+        updateNotifBadge();
+
+        const mainEl = document.getElementById('appMain');
+        if (!mainEl) return;
 
         if (!currentUser || !currentUser.isAuthenticated || !currentUser.aptNumber) {
-          main.innerHTML = renderResidentLoginPrompt();
+          mainEl.innerHTML = renderResidentLoginPrompt();
           setTimeout(() => syncResidentAuthFormState(), 0);
           return;
         }
 
-        if (activeTab && activeTab.startsWith('custom_')) {
-          const catId = activeTab.replace('custom_', '');
-          main.innerHTML = renderCustomCategoryScreen(catId);
+        if (String(activeTab).startsWith('custom_')) {
+          const catId = String(activeTab).replace(/^custom_/, '');
+          mainEl.innerHTML = renderCustomCategoryScreen(catId);
           return;
         }
 
         if (currentUser.role === 'admin') {
           switch (activeTab) {
-            case 'dashboard': main.innerHTML = renderAdminDashboard(); break;
-            case 'apartments': main.innerHTML = renderApartmentsScreen(); break;
-            case 'collection': main.innerHTML = renderCollectionScreen(); break;
-            case 'maintenance': main.innerHTML = renderMaintenanceScreen(); break;
-            case 'expenses': main.innerHTML = renderExpensesScreen(); break;
-            case 'announcements': main.innerHTML = renderAnnouncementsScreen(); break;
-            case 'settings': main.innerHTML = renderSettingsScreen(); break;
-            default: main.innerHTML = renderAdminDashboard();
+            case 'apartments':
+              mainEl.innerHTML = renderApartmentsScreen();
+              break;
+            case 'collection':
+              mainEl.innerHTML = renderCollectionScreen();
+              break;
+            case 'maintenance':
+              mainEl.innerHTML = renderMaintenanceScreen();
+              break;
+            case 'expenses':
+              mainEl.innerHTML = renderExpensesScreen();
+              break;
+            case 'announcements':
+              mainEl.innerHTML = renderAnnouncementsScreen();
+              break;
+            case 'settings':
+              mainEl.innerHTML = renderSettingsScreen();
+              break;
+            case 'dashboard':
+            default:
+              activeTab = 'dashboard';
+              mainEl.innerHTML = renderAdminDashboard();
+              break;
           }
         } else {
           switch (activeTab) {
-            case 'my_apt': main.innerHTML = renderResidentHome(); break;
-            case 'pay_instapay': main.innerHTML = renderResidentPayScreen(); break;
-            case 'maintenance': main.innerHTML = renderMaintenanceScreen(); break;
-            case 'announcements': main.innerHTML = renderAnnouncementsScreen(); break;
-            default: main.innerHTML = renderResidentHome();
+            case 'pay_instapay':
+              mainEl.innerHTML = renderResidentPayScreen();
+              break;
+            case 'maintenance':
+              mainEl.innerHTML = renderMaintenanceScreen();
+              break;
+            case 'announcements':
+              mainEl.innerHTML = renderAnnouncementsScreen();
+              break;
+            case 'my_apt':
+            default:
+              activeTab = 'my_apt';
+              mainEl.innerHTML = renderResidentHome();
+              break;
           }
         }
       } catch (err) {
+        console.error('Error rendering app:', err);
         showErrorFallback(err && err.message ? err.message : String(err));
       }
     }
@@ -4045,68 +4184,14 @@
               </div>
 
               <div>
-                <label class="block font-bold text-slate-800 mb-1.5">اشتراك الشقة المقيمة شهرياً (ج.م)</label>
-                <input type="number" id="setResidentFee" required min="0" value="${s.residentFee || 100}"
-                  class="w-full px-4 py-3 rounded-xl border border-slate-300 font-extrabold text-lg text-emerald-800" />
-              </div>
-
-              <div>
-                <label class="block font-bold text-slate-800 mb-1.5">اشتراك الشقة غير المقيمة شهرياً (ج.م)</label>
-                <input type="number" id="setNonResidentFee" required min="0" value="${s.nonResidentFee || 50}"
-                  class="w-full px-4 py-3 rounded-xl border border-slate-300 font-extrabold text-lg text-amber-800" />
-              </div>
-
-              <div>
-                <label class="block font-bold text-slate-800 mb-1.5">الشهر النشط حالياً للتحصيل</label>
-                <select id="setCurrentMonth" class="w-full px-4 py-3 rounded-xl border border-slate-300 font-bold text-base">
-                  ${months.map(m => `<option value="${m}" ${m === s.currentMonth ? 'selected' : ''}>${m}</option>`).join('')}
-                </select>
-              </div>
-
-              <div>
-                <label class="block font-bold text-slate-800 mb-1.5">رمز PIN للأدمن</label>
-                <input type="text" id="setAdminPin" required value="${s.adminPin || '1234'}"
-                  class="w-full px-4 py-3 rounded-xl border border-slate-300 font-bold text-base" />
-              </div>
-
-              <div class="sm:col-span-2">
-                <label class="block font-bold text-slate-800 mb-1.5">عنوان / رقم InstaPay الخاص بالعمارة</label>
-                <input type="text" id="setInstapay" required value="${s.instapayAddress}" dir="ltr"
-                  class="w-full px-4 py-3 rounded-xl border border-slate-300 font-bold text-base text-left" />
-              </div>
-            </div>
-
-            <div class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-4">
-              <div class="flex items-center justify-between gap-2 flex-wrap">
-                <div>
-                  <h3 class="text-lg font-extrabold text-emerald-950">☁️ المزامنة السحابية المشتركة</h3>
-                  <p class="text-sm text-emerald-800">أي تعديل تقوم به كأدمن يتم رفعه تلقائياً للسحابة ليظهر للجيران فوراً.</p>
-                </div>
-                <label class="inline-flex items-center gap-2 cursor-pointer font-bold text-emerald-950">
-                  <input type="checkbox" id="setCloudEnabled" ${cfg.enabled ? 'checked' : ''} class="w-5 h-5 accent-primary-600" />
-                  <span>تفعيل السحابة</span>
-                </label>
-              </div>
-
-              <div>
-                <label class="block font-bold text-sm text-slate-700 mb-1">نوع الخدمة السحابية</label>
-                <select id="setCloudProvider" onchange="toggleCloudProviderFields(this.value)"
-                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white font-bold text-base">
-                  <option value="rest" ${cfg.provider !== 'supabase' ? 'selected' : ''}>REST API / JSONBin Endpoint</option>
-                  <option value="supabase" ${cfg.provider === 'supabase' ? 'selected' : ''}>Supabase REST (PostgREST)</option>
-                </select>
-              </div>
-
-              <div id="cloudRestFields" class="${cfg.provider === 'supabase' ? 'hidden' : ''} space-y-3">
-                <div>
-                  <label class="block font-bold text-sm text-slate-700 mb-1">رابط Endpoint (GET / PUT)</label>
-                  <input type="url" id="setRestUrl" value="${cfg.restUrl || ''}" dir="ltr"
-                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-mono text-left" />
-                </div>
-                <div>
-                  <label class="block font-bold text-sm text-slate-700 mb-1">مفتاح API Key / Access Key</label>
-                  <input type="password" id="setRestApiKey" value="${cfg.restApiKey || ''}" dir="ltr"
-                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-mono text-left" />
+                <label class="block font-bold text-slate-800 mb-1.5">شعار (Logo) العمارة</label>
+                <div class="flex items-center gap-2.5">
+                  <div class="w-12 h-12 rounded-2xl bg-primary-600 text-white flex items-center justify-center text-2xl overflow-hidden shrink-0">
+                    ${renderBuildingLogoContent('').inner}
+                  </div>
+                  <button type="button" onclick="openLogoPickerModal()" class="flex-1 px-4 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-900 font-extrabold text-sm">
+                    🖼️ تغيير شعار العمارة
+                  </button>
                 </div>
               </div>
 
