@@ -66,13 +66,13 @@
         <span class="w-12 h-12 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center text-2xl">🛠️</span>
         <div>
           <h2 class="text-xl font-extrabold text-slate-900">حدث خطأ غير متوقع أثناء العرض</h2>
-          <p class="text-sm text-slate-600">يمكنك إعادة تشغيل التطبيق أو فتح لوحة الأدمن مباشرة بأمان.</p>
+          <p class="text-sm text-slate-600">يمكنك إعادة تشغيل التطبيق أو فتح صفحة تسجيل الدخول مباشرة.</p>
         </div>
       </div>
       <pre id="errorDetailsBox" dir="ltr" class="p-3.5 rounded-2xl bg-slate-100 border border-slate-200 text-xs text-rose-800 overflow-x-auto max-h-40 text-left whitespace-pre-wrap"></pre>
       <div class="flex flex-wrap gap-2.5 pt-1">
-        <button type="button" onclick="recoverOpenAdminDirect()" class="flex-1 py-3 px-4 rounded-xl bg-primary-600 hover:bg-primary-700 text-white font-extrabold text-base">
-          🛡️ فتح وضع الأدمن مباشرة
+        <button type="button" onclick="recoverOpenLoginDirect()" class="flex-1 py-3 px-4 rounded-xl bg-primary-600 hover:bg-primary-700 text-white font-extrabold text-base">
+          🔑 صفحة تسجيل الدخول
         </button>
         <button type="button" onclick="recoverRestartApp()" class="flex-1 py-3 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-base">
           🔄 إعادة تشغيل التطبيق
@@ -91,7 +91,7 @@
         </div>
         <div>
           <h1 id="headerBuildingTitle" class="text-lg sm:text-xl font-extrabold text-slate-900 leading-tight">زهرة العاصمة 319</h1>
-          <p id="roleSubtitle" class="text-sm font-medium text-primary-700">لوحة اتحاد الملاك (الأدمن)</p>
+          <p id="roleSubtitle" class="text-sm font-medium text-primary-700">تسجيل الدخول برقم الشقة</p>
         </div>
       </div>
 
@@ -109,16 +109,16 @@
           <span id="notifBadge" class="hidden absolute -top-1 -right-1 bg-rose-600 text-white text-xs font-bold w-6 h-6 rounded-full flex items-center justify-center border-2 border-white">0</span>
         </button>
 
-        <!-- زر تبديل الدور / تسجيل الخروج -->
+        <!-- زر الحساب / تسجيل الدخول -->
         <button onclick="openRoleSwitcherModal()" class="px-3.5 py-2.5 rounded-xl bg-primary-50 hover:bg-primary-100 text-primary-800 border border-primary-200 font-bold text-base flex items-center gap-1.5 transition">
           <span>👤</span>
-          <span id="currentRoleBtnText" class="hidden sm:inline">تبديل الحساب</span>
+          <span id="currentRoleBtnText" class="hidden sm:inline">تسجيل الدخول</span>
         </button>
       </div>
     </div>
 
     <!-- شريط التنقل لأجهزة الكمبيوتر والأجهزة اللوحية -->
-    <nav id="desktopNav" class="hidden md:block bg-slate-50/80 border-t border-slate-200">
+    <nav id="desktopNav" class="hidden bg-slate-50/80 border-t border-slate-200">
       <div class="max-w-7xl mx-auto px-4 flex items-center gap-2 py-2 overflow-x-auto no-scrollbar" id="desktopNavItems"></div>
     </nav>
   </header>
@@ -127,7 +127,7 @@
   <main id="appMain" class="flex-1 max-w-7xl w-full mx-auto px-4 py-5"></main>
 
   <!-- شريط التنقل السفلي للموبايل -->
-  <nav id="mobileNav" class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 shadow-[0_-4px_12px_rgba(0,0,0,0.05)]">
+  <nav id="mobileNav" class="hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 shadow-[0_-4px_12px_rgba(0,0,0,0.05)]">
     <div class="flex items-center justify-around px-1 py-1.5" id="mobileNavItems"></div>
   </nav>
 
@@ -138,11 +138,11 @@
 
   <script>
     /*************************************************************************
-     * 1. الثوابت وإعدادات المزامنة السحابية والتصنيفات
+     * 1. الثوابت وإعدادات المزامنة السحابية والتصنيفات وصلاحيات الأدمن
      *************************************************************************/
     const STORAGE_KEY = 'zahret_alasema_319_state_v1';
-    const SESSION_ROLE_KEY = 'zahret_alasema_319_role';
     const RESIDENT_APT_STORAGE_KEY = 'zahret_alasema_319_logged_apt';
+    const PRIMARY_ADMIN_APT = 4;
     const syncChannel = (typeof BroadcastChannel !== 'undefined')
       ? new BroadcastChannel('zahret_alasema_319_sync')
       : null;
@@ -212,6 +212,69 @@
       return (appState && Array.isArray(appState.customCategories))
         ? appState.customCategories
         : [];
+    }
+
+    function getAdminApartmentsList() {
+      const list = (appState && Array.isArray(appState.adminApartments))
+        ? appState.adminApartments.map(n => parseInt(n, 10)).filter(n => n >= 1 && n <= 24)
+        : [];
+      if (!list.includes(PRIMARY_ADMIN_APT)) {
+        list.unshift(PRIMARY_ADMIN_APT);
+      }
+      return Array.from(new Set(list));
+    }
+
+    function isApartmentAdmin(aptNum) {
+      const parsed = parseInt(aptNum, 10);
+      if (!parsed || parsed < 1 || parsed > 24) return false;
+      if (parsed === PRIMARY_ADMIN_APT) return true;
+      return getAdminApartmentsList().includes(parsed);
+    }
+
+    function grantAdminToApartment(aptNum) {
+      const parsed = parseInt(aptNum, 10);
+      if (!parsed || parsed < 1 || parsed > 24) {
+        showToast('يرجى إدخال رقم شقة صحيح من 1 إلى 24', 'error');
+        return;
+      }
+      const list = getAdminApartmentsList();
+      if (!list.includes(parsed)) {
+        list.push(parsed);
+      }
+      appState.adminApartments = list;
+      const apt = appState.apartments.find(a => a.number === parsed);
+      addNotification(`تم منح صلاحية الأدمن لشقة ${parsed}${apt ? ` (${apt.ownerName})` : ''}`, 'all');
+      saveState();
+      renderApp();
+      showToast(`تم جعل شقة ${parsed} أدمن بنجاح 🛡️`);
+    }
+
+    function revokeAdminFromApartment(aptNum) {
+      const parsed = parseInt(aptNum, 10);
+      if (!parsed || parsed < 1 || parsed > 24) return;
+      if (parsed === PRIMARY_ADMIN_APT) {
+        showToast('شقة 4 هي الأدمن الأساسي للتطبيق ولا يمكن إزالة صلاحيتها', 'error');
+        return;
+      }
+      appState.adminApartments = getAdminApartmentsList().filter(n => n !== parsed);
+      if (!appState.adminApartments.includes(PRIMARY_ADMIN_APT)) {
+        appState.adminApartments.unshift(PRIMARY_ADMIN_APT);
+      }
+      if (currentUser && currentUser.aptNumber === parsed) {
+        currentUser.role = 'resident';
+      }
+      addNotification(`تمت إزالة صلاحية الأدمن عن شقة ${parsed}`, 'all');
+      saveState();
+      renderApp();
+      showToast(`تمت إزالة صلاحية الأدمن عن شقة ${parsed} بنجاح`, 'info');
+    }
+
+    function handleGrantAdminForm(e) {
+      e.preventDefault();
+      const inputEl = document.getElementById('grantAdminAptInput');
+      const num = inputEl ? parseInt(inputEl.value, 10) : NaN;
+      grantAdminToApartment(num);
+      if (inputEl) inputEl.value = '';
     }
 
     /*************************************************************************
@@ -310,6 +373,7 @@
         maintenanceCategories: DEFAULT_MAINTENANCE_CATEGORIES.map(c => Object.assign({}, c)),
         expenseCategories: [...DEFAULT_EXPENSE_CATEGORIES],
         customCategories: [],
+        adminApartments: [PRIMARY_ADMIN_APT],
         financialAdjustments: {
           collectedOffset: 0,
           expensesOffset: 0
@@ -336,28 +400,21 @@
     }
 
     /*************************************************************************
-     * 4. إدارة الحالة (State Management) وحفظ جلسة الساكن والمزامنة
+     * 4. إدارة الحالة (State Management) — تبدأ بصفحة تسجيل الدخول أولاً
      *************************************************************************/
     let appState = null;
     let currentUser = {
-      role: 'admin',
-      aptNumber: null
+      role: 'resident',
+      aptNumber: null,
+      isAuthenticated: false
     };
-    let activeTab = 'dashboard';
+    let activeTab = 'my_apt';
     let aptSearchQuery = '';
     let aptStatusFilter = 'الكل';
     let aptCurrentPage = 1;
     const APTS_PER_PAGE = 8;
     let isApplyingRemoteSync = false;
     let cloudSyncTimer = null;
-
-    function normalizeRoleValue(val) {
-      if (!val) return null;
-      const clean = String(val).trim().toLowerCase().replace(/^#/, '');
-      if (clean === 'admin' || clean === 'role=admin') return 'admin';
-      if (clean === 'resident' || clean === 'role=resident' || clean === 'neighbors') return 'resident';
-      return null;
-    }
 
     function saveLoggedResidentApt(aptNum) {
       const parsed = parseInt(aptNum, 10);
@@ -391,89 +448,26 @@
       } catch (e) {}
     }
 
-    function readRoleFromEnvironment() {
-      try {
-        if (window.location && window.location.search) {
-          const params = new URLSearchParams(window.location.search);
-          const fromSearch = normalizeRoleValue(params.get('role'));
-          if (fromSearch) return fromSearch;
-        }
-      } catch (e) {}
-
-      try {
-        if (window.location && window.location.hash) {
-          const rawHash = window.location.hash.replace(/^#/, '');
-          const directHashRole = normalizeRoleValue(rawHash);
-          if (directHashRole) return directHashRole;
-
-          const hashQuery = rawHash.startsWith('?') ? rawHash.slice(1) : rawHash;
-          const hashParams = new URLSearchParams(hashQuery);
-          const fromHashParam = normalizeRoleValue(hashParams.get('role'));
-          if (fromHashParam) return fromHashParam;
-        }
-      } catch (e) {}
-
-      try {
-        const fromSession = normalizeRoleValue(sessionStorage.getItem(SESSION_ROLE_KEY));
-        if (fromSession) return fromSession;
-      } catch (e) {}
-
-      if (readLoggedResidentApt() !== null) {
-        return 'resident';
+    function resolveUserFromApartment(aptNum) {
+      const parsed = parseInt(aptNum, 10);
+      if (!parsed || parsed < 1 || parsed > 24) {
+        return { role: 'resident', aptNumber: null, isAuthenticated: false };
       }
-
-      return 'admin';
-    }
-
-    function persistRoleSafely(role) {
-      const safeRole = normalizeRoleValue(role) || 'admin';
-      try {
-        sessionStorage.setItem(SESSION_ROLE_KEY, safeRole);
-      } catch (e) {}
-
-      try {
-        if (window.location) {
-          window.location.hash = `role=${safeRole}`;
-        }
-      } catch (e) {}
-
-      try {
-        const proto = window.location && window.location.protocol ? window.location.protocol : '';
-        if ((proto === 'http:' || proto === 'https:') && window.history && typeof window.history.replaceState === 'function') {
-          const url = new URL(window.location.href);
-          url.searchParams.set('role', safeRole);
-          url.hash = `role=${safeRole}`;
-          window.history.replaceState(window.history.state, '', url.toString());
-        }
-      } catch (e) {}
-    }
-
-    function isResidentPortalLocked() {
-      if (currentUser && currentUser.role === 'resident') return true;
-      try {
-        if (window.location && window.location.search) {
-          const params = new URLSearchParams(window.location.search);
-          if (normalizeRoleValue(params.get('role')) === 'resident') return true;
-        }
-        if (window.location && window.location.hash) {
-          const rawHash = window.location.hash.replace(/^#/, '');
-          if (normalizeRoleValue(rawHash) === 'resident') return true;
-          const hashQuery = rawHash.startsWith('?') ? rawHash.slice(1) : rawHash;
-          const hashParams = new URLSearchParams(hashQuery);
-          if (normalizeRoleValue(hashParams.get('role')) === 'resident') return true;
-        }
-      } catch (e) {}
-      return false;
+      const hasAdminRole = isApartmentAdmin(parsed);
+      return {
+        role: hasAdminRole ? 'admin' : 'resident',
+        aptNumber: parsed,
+        isAuthenticated: true
+      };
     }
 
     function logoutResidentSession() {
       clearLoggedResidentApt();
-      currentUser = { role: 'resident', aptNumber: null };
+      currentUser = { role: 'resident', aptNumber: null, isAuthenticated: false };
       activeTab = 'my_apt';
-      persistRoleSafely('resident');
       closeModal();
       renderApp();
-      showToast('تم تسجيل الخروج من حساب الشقة، يمكنك الدخول مرة أخرى كساكن فقط 🏠', 'info');
+      showToast('تم تسجيل الخروج والعودة لصفحة تسجيل الدخول 👋', 'info');
     }
 
     function loadState() {
@@ -498,13 +492,18 @@
           if (!Array.isArray(parsed.maintenanceCategories) || !parsed.maintenanceCategories.length) parsed.maintenanceCategories = DEFAULT_MAINTENANCE_CATEGORIES.map(c => Object.assign({}, c));
           if (!Array.isArray(parsed.expenseCategories) || !parsed.expenseCategories.length) parsed.expenseCategories = [...DEFAULT_EXPENSE_CATEGORIES];
           if (!Array.isArray(parsed.customCategories)) parsed.customCategories = [];
+          if (!Array.isArray(parsed.adminApartments) || !parsed.adminApartments.length) {
+            parsed.adminApartments = [PRIMARY_ADMIN_APT];
+          } else if (!parsed.adminApartments.includes(PRIMARY_ADMIN_APT)) {
+            parsed.adminApartments.unshift(PRIMARY_ADMIN_APT);
+          }
           if (!Array.isArray(parsed.suggestionsPolls)) parsed.suggestionsPolls = [];
           if (!parsed.financialAdjustments) parsed.financialAdjustments = { collectedOffset: 0, expensesOffset: 0 };
           if (parsed.directoryVersion !== '2026-12-02-real-live-v2' && Array.isArray(parsed.apartments)) {
             const cleanFresh = createInitialData();
             cleanFresh.settings.cloudSync = parsed.settings.cloudSync;
-            cleanFresh.settings.instapayAddress = parsed.settings.instapayAddress || cleanFresh.settings.instapayAddress;
-            cleanFresh.settings.adminPin = parsed.settings.adminPin || '1234';
+            cleanFresh.settings.instapayAddress = (parsed.settings && parsed.settings.instapayAddress) || cleanFresh.settings.instapayAddress;
+            cleanFresh.settings.adminPin = (parsed.settings && parsed.settings.adminPin) || '1234';
             saveState(cleanFresh, { skipBroadcast: true, skipCloud: false });
             return cleanFresh;
           }
@@ -633,6 +632,9 @@
         if (remoteState && Array.isArray(remoteState.apartments)) {
           isApplyingRemoteSync = true;
           remoteState.settings = Object.assign({}, remoteState.settings || {}, { cloudSync: cfg });
+          if (!Array.isArray(remoteState.adminApartments) || !remoteState.adminApartments.includes(PRIMARY_ADMIN_APT)) {
+            remoteState.adminApartments = [PRIMARY_ADMIN_APT, ...(remoteState.adminApartments || [])];
+          }
           if (remoteState.directoryVersion !== '2026-12-02-real-live-v2') {
             const cleanFresh = createInitialData();
             cleanFresh.settings.cloudSync = cfg;
@@ -648,6 +650,9 @@
           appState = remoteState;
           localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
           isApplyingRemoteSync = false;
+          if (currentUser && currentUser.isAuthenticated && currentUser.aptNumber) {
+            currentUser = resolveUserFromApartment(currentUser.aptNumber);
+          }
           renderApp();
           if (notifyUser) showToast('تم تحديث البيانات من السحابة بنجاح ☁️');
         } else if (notifyUser) {
@@ -676,9 +681,12 @@
     function resetDemoData() {
       appState = createInitialData();
       saveState(appState);
+      clearLoggedResidentApt();
+      currentUser = { role: 'resident', aptNumber: null, isAuthenticated: false };
+      activeTab = 'my_apt';
       closeModal();
       renderApp();
-      showToast('تمت إعادة ضبط البيانات بنجاح ✅', 'success');
+      showToast('تمت إعادة ضبط البيانات وتعيين شقة 4 كأدمن أساسي ✅', 'success');
     }
 
     function setupRealtimeSyncListeners() {
@@ -692,18 +700,23 @@
             localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
           } catch (e) {}
           isApplyingRemoteSync = false;
+          if (currentUser && currentUser.isAuthenticated && currentUser.aptNumber) {
+            currentUser = resolveUserFromApartment(currentUser.aptNumber);
+          }
           renderApp();
           showToast('تم تحديث البيانات فورياً من تبويب آخر 🔄', 'info');
         };
       }
 
       window.addEventListener('storage', (event) => {
-        if (event.key === RESIDENT_APT_STORAGE_KEY && currentUser && currentUser.role === 'resident') {
+        if (event.key === RESIDENT_APT_STORAGE_KEY) {
           const savedApt = readLoggedResidentApt();
-          if (savedApt !== currentUser.aptNumber) {
-            currentUser.aptNumber = savedApt;
-            renderApp();
+          if (savedApt) {
+            currentUser = resolveUserFromApartment(savedApt);
+          } else {
+            currentUser = { role: 'resident', aptNumber: null, isAuthenticated: false };
           }
+          renderApp();
           return;
         }
         if (event.key !== STORAGE_KEY || !event.newValue) return;
@@ -713,26 +726,14 @@
             isApplyingRemoteSync = true;
             appState = parsed;
             isApplyingRemoteSync = false;
+            if (currentUser && currentUser.isAuthenticated && currentUser.aptNumber) {
+              currentUser = resolveUserFromApartment(currentUser.aptNumber);
+            }
             renderApp();
             showToast('تمت مزامنة البيانات تلقائياً 🔄', 'info');
           }
         } catch (e) {
           isApplyingRemoteSync = false;
-        }
-      });
-
-      window.addEventListener('hashchange', () => {
-        const hashRole = normalizeRoleValue(window.location.hash);
-        if (hashRole && hashRole !== currentUser.role) {
-          currentUser.role = hashRole;
-          if (hashRole === 'admin') {
-            currentUser.aptNumber = null;
-            activeTab = 'dashboard';
-          } else {
-            currentUser.aptNumber = readLoggedResidentApt();
-            activeTab = 'my_apt';
-          }
-          renderApp();
         }
       });
 
@@ -750,7 +751,7 @@
       if (overlay) overlay.classList.remove('hidden');
     }
 
-    function recoverOpenAdminDirect() {
+    function recoverOpenLoginDirect() {
       const overlay = document.getElementById('errorFallbackOverlay');
       if (overlay) overlay.classList.add('hidden');
       try {
@@ -760,12 +761,12 @@
       } catch (e) {
         appState = createInitialData();
       }
-      currentUser = { role: 'admin', aptNumber: null };
-      activeTab = 'dashboard';
-      persistRoleSafely('admin');
+      clearLoggedResidentApt();
+      currentUser = { role: 'resident', aptNumber: null, isAuthenticated: false };
+      activeTab = 'my_apt';
       closeModal();
       renderApp();
-      showToast('تم فتح لوحة الأدمن مباشرة ✅');
+      showToast('تم فتح صفحة تسجيل الدخول 🔑');
     }
 
     function recoverRestartApp() {
@@ -773,10 +774,14 @@
       if (overlay) overlay.classList.add('hidden');
       try {
         appState = loadState();
-        const role = readRoleFromEnvironment();
-        const savedApt = role === 'resident' ? readLoggedResidentApt() : null;
-        currentUser = { role, aptNumber: savedApt };
-        activeTab = role === 'admin' ? 'dashboard' : 'my_apt';
+        const savedApt = readLoggedResidentApt();
+        if (savedApt) {
+          currentUser = resolveUserFromApartment(savedApt);
+          activeTab = currentUser.role === 'admin' ? 'dashboard' : 'my_apt';
+        } else {
+          currentUser = { role: 'resident', aptNumber: null, isAuthenticated: false };
+          activeTab = 'my_apt';
+        }
         closeModal();
         renderApp();
         showToast('تمت إعادة تشغيل التطبيق بنجاح 🔄');
@@ -795,49 +800,17 @@
       showErrorFallback(reason);
     });
 
-    function getRoleUrl(role) {
-      const safeRole = normalizeRoleValue(role) || 'admin';
+    function getPortalUrl() {
       try {
         const proto = window.location && window.location.protocol ? window.location.protocol : '';
         if (proto === 'http:' || proto === 'https:') {
           const url = new URL(window.location.href);
-          url.searchParams.set('role', safeRole);
-          url.hash = `role=${safeRole}`;
+          url.search = '';
+          url.hash = '';
           return url.toString();
         }
       } catch (err) {}
-      return `#role=${safeRole}`;
-    }
-
-    function openResidentPortalDirect() {
-      const savedApt = readLoggedResidentApt();
-      currentUser = { role: 'resident', aptNumber: savedApt };
-      activeTab = 'my_apt';
-      persistRoleSafely('resident');
-      closeModal();
-      renderApp();
-      showToast(savedApt ? `أهلاً بك مجدداً يا ساكن شقة ${savedApt} 🏠` : 'تم فتح بوابة الجيران (وضع الساكن) بنجاح 🏠');
-    }
-
-    function openLinkInNewTabOrSwitch(role) {
-      const safeRole = normalizeRoleValue(role) || 'admin';
-      const targetUrl = getRoleUrl(safeRole);
-      try {
-        const proto = window.location && window.location.protocol ? window.location.protocol : '';
-        if ((proto === 'http:' || proto === 'https:') && targetUrl.startsWith('http')) {
-          const opened = window.open(targetUrl, '_blank', 'noopener,noreferrer');
-          if (opened) {
-            closeModal();
-            showToast(safeRole === 'admin' ? 'تم فتح رابط الأدمن في نافذة جديدة 🛡️' : 'تم فتح رابط الجيران في نافذة جديدة 🏠');
-            return;
-          }
-        }
-      } catch (e) {}
-      if (safeRole === 'admin') {
-        switchToAdmin();
-      } else {
-        openResidentPortalDirect();
-      }
+      return window.location && window.location.href ? window.location.href.split('#')[0].split('?')[0] : '';
     }
 
     /*************************************************************************
@@ -1169,193 +1142,68 @@
     });
 
     /*************************************************************************
-     * 7. شاشة تبديل الحساب / تسجيل الدخول (أدمن أو ساكن) + روابط المشاركة
+     * 7. شاشة الحسابات وتسجيل الدخول برقم الشقة (تبدأ كصفحة أولى للسكان)
      *************************************************************************/
     function openRoleSwitcherModal() {
-      const residentLocked = isResidentPortalLocked();
-      const residentLink = getRoleUrl('resident');
-      const shareInviteText = `أهلاً بكم سكان عمارة زهرة العاصمة 319 🏢\nيمكنكم متابعة اشتراكات شقتكم، الدفع عبر InstaPay ورفع الإيصال، وتقديم طلبات الصيانة ومتابعة الإعلانات عبر الرابط التالي:\n${residentLink}\n\nالدخول يكون برقم الشقة (1 إلى 24) وكلمة المرور (أو إنشاء كلمة مرور جديدة في أول دخول).`;
+      const portalLink = getPortalUrl();
+      const isAuth = Boolean(currentUser && currentUser.isAuthenticated && currentUser.aptNumber);
+      const activeAptNum = isAuth ? currentUser.aptNumber : '';
+      const activeApt = isAuth ? appState.apartments.find(a => a.number === activeAptNum) : null;
+      const isCurrentAdmin = isAuth && currentUser.role === 'admin';
+      const adminList = getAdminApartmentsList();
 
-      if (residentLocked) {
-        const loggedApt = currentUser && currentUser.aptNumber
-          ? appState.apartments.find(a => a.number === currentUser.aptNumber)
-          : null;
+      const shareInviteText = `أهلاً بكم سكان عمارة زهرة العاصمة 319 🏢\nيمكنكم متابعة اشتراكات شقتكم، الدفع عبر InstaPay ورفع الإيصال، وتقديم طلبات الصيانة ومتابعة الإعلانات عبر الرابط التالي:\n${portalLink}\n\nالدخول برقم الشقة (1 إلى 24) وكلمة المرور (أو إنشاء كلمة مرور جديدة في أول دخول).`;
 
-        const html = `
-          <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-            <h2 class="text-xl font-extrabold text-slate-900">🏠 حساب الساكن — زهرة العاصمة 319</h2>
-            <button onclick="closeModal()" class="w-10 h-10 rounded-xl bg-slate-200 hover:bg-slate-300 font-bold text-lg">✕</button>
-          </div>
-          <div class="p-5 overflow-y-auto space-y-5">
+      const html = `
+        <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+          <h2 class="text-xl font-extrabold text-slate-900">👤 الحسابات وتسجيل الدخول — زهرة العاصمة 319</h2>
+          <button onclick="closeModal()" class="w-10 h-10 rounded-xl bg-slate-200 hover:bg-slate-300 font-bold text-lg">✕</button>
+        </div>
+        <div class="p-5 overflow-y-auto space-y-5">
+          ${isAuth ? `
             <div class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-3">
               <div class="flex items-center justify-between gap-2 flex-wrap">
                 <div>
                   <h3 class="text-lg font-extrabold text-emerald-950">
-                    ${loggedApt ? `مسجل الدخول حالياً: شقة ${loggedApt.number} (${loggedApt.ownerName})` : 'بوابة السكان فقط'}
+                    الحساب الحالي: شقة ${activeAptNum}${activeApt ? ` (${activeApt.ownerName})` : ''}
                   </h3>
                   <p class="text-sm text-emerald-800">
-                    ${loggedApt ? 'جلسة دخول شقتك محفوظة تلقائياً حتى بعد عمل ريفريش للصفحة.' : 'هذا الرابط مخصص لدخول السكان برقم الشقة وكلمة المرور فقط.'}
+                    ${isCurrentAdmin
+                      ? (activeAptNum === PRIMARY_ADMIN_APT ? '🛡️ الأدمن الأساسي للتطبيق (شقة 4) — صلاحيات كاملة.' : `🛡️ يمتلك صلاحية الأدمن حالياً (الأدمن الأساسي: شقة ${PRIMARY_ADMIN_APT}).`)
+                      : `🏠 حساب ساكن عادي — الأدمن الأساسي للتطبيق هو شقة ${PRIMARY_ADMIN_APT}.`}
                   </p>
                 </div>
-                ${loggedApt ? `
-                  <button type="button" onclick="logoutResidentSession()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm">
-                    تسجيل خروج من الشقة
-                  </button>
-                ` : ''}
-              </div>
-              <div class="flex flex-col sm:flex-row gap-2 pt-1">
-                <button type="button" onclick="copyTextToClipboard(${JSON.stringify(shareInviteText)}, 'تم نسخ رسالة الدعوة للجيران 📋')"
-                  class="flex-1 py-2.5 px-3 rounded-xl bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-sm">
-                  📋 نسخ رابط ودعوة الجيران
-                </button>
-                <button type="button" onclick="openWhatsAppWithMessage('', ${JSON.stringify(shareInviteText)})"
-                  class="flex-1 py-2.5 px-3 rounded-xl bg-green-600 hover:bg-green-700 text-white font-extrabold text-sm">
-                  💬 مشاركة على واتساب
+                <button type="button" onclick="logoutResidentSession()" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs">
+                  تسجيل خروج
                 </button>
               </div>
-            </div>
 
-            <div class="p-4 rounded-2xl border-2 border-primary-600 bg-white space-y-4">
-              <div>
-                <h3 class="text-lg font-extrabold text-slate-900">🏠 دخول ساكن (برقم الشقة وكلمة المرور)</h3>
-                <p class="text-base text-slate-600 mt-1">إذا كانت هذه أول مرة تدخل فيها، اكتب رقم شقتك وأنشئ كلمة مرور جديدة ليتم حفظها ومزامنتها تلقائياً.</p>
+              <div class="p-3 rounded-xl bg-white border border-emerald-200/80 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-2">
+                <span><strong>الأدمن الأساسي:</strong> شقة 4</span>
+                <span><strong>الشقق ذات صلاحية الأدمن:</strong> ${adminList.map(n => `شقة ${n}`).join(' • ')}</span>
               </div>
 
-              <div id="residentAuthStatusBanner" class="p-3 rounded-2xl bg-slate-100 border border-slate-200 text-sm font-bold text-slate-700">
-                أدخل رقم الشقة (1 إلى 24) للتحقق من حالة كلمة المرور.
-              </div>
-
-              <form onsubmit="handleResidentLogin(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label class="block font-bold text-slate-800 mb-1.5">رقم الشقة (1 إلى 24)</label>
-                  <input type="number" id="loginAptNum" min="1" max="24" required value="${currentUser.aptNumber || 1}"
-                    oninput="syncResidentAuthFormState()"
-                    class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-primary-600 focus:outline-none text-base font-bold" />
-                </div>
-                <div>
-                  <label id="loginAptPassLabel" class="block font-bold text-slate-800 mb-1.5">كلمة المرور (الباسوورد)</label>
-                  <input type="password" id="loginAptPass" required minlength="4" placeholder="أدخل كلمة المرور..."
-                    class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-primary-600 focus:outline-none text-base font-bold" />
-                </div>
-                <div id="residentConfirmPassWrap" class="hidden sm:col-span-2">
-                  <label class="block font-bold text-slate-800 mb-1.5">تأكيد كلمة المرور الجديدة (لأول دخول)</label>
-                  <input type="password" id="loginAptPassConfirm" minlength="4" placeholder="أعد كتابة كلمة المرور..."
-                    class="w-full px-4 py-3 rounded-xl border border-primary-300 bg-emerald-50/40 focus:border-primary-600 focus:outline-none text-base font-bold" />
-                </div>
-                <div class="sm:col-span-2 flex flex-wrap items-center justify-end gap-2 pt-1">
-                  <button type="submit" id="residentAuthSubmitBtn" class="px-6 py-3 rounded-xl bg-primary-600 hover:bg-primary-700 text-white font-bold text-base">
-                    تسجيل دخول الساكن
+              ${portalLink ? `
+                <div class="flex flex-col sm:flex-row gap-2 pt-1">
+                  <button type="button" onclick="copyTextToClipboard(${JSON.stringify(shareInviteText)}, 'تم نسخ رابط ودعوة العمارة 📋')"
+                    class="flex-1 py-2.5 px-3 rounded-xl bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-sm">
+                    📋 نسخ رابط التطبيق
+                  </button>
+                  <button type="button" onclick="openWhatsAppWithMessage('', ${JSON.stringify(shareInviteText)})"
+                    class="flex-1 py-2.5 px-3 rounded-xl bg-green-600 hover:bg-green-700 text-white font-extrabold text-sm">
+                    💬 مشاركة على واتساب
                   </button>
                 </div>
-                <div class="sm:col-span-2 flex justify-end">
-                  <button type="button" onclick="openForgotPasswordModal()" class="text-sm font-extrabold text-indigo-700 hover:underline">
-                    🔑 نسيت كلمة المرور؟ (إعادة تعيين وتأكيد عبر واتساب)
-                  </button>
-                </div>
-              </form>
+              ` : ''}
             </div>
-          </div>
-        `;
-        openModal(html);
-        setTimeout(() => syncResidentAuthFormState(), 0);
-        return;
-      }
+          ` : ''}
 
-      const adminLink = getRoleUrl('admin');
-      const html = `
-        <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-          <h2 class="text-xl font-extrabold text-slate-900">الحسابات وروابط المشاركة</h2>
-          <button onclick="closeModal()" class="w-10 h-10 rounded-xl bg-slate-200 hover:bg-slate-300 font-bold text-lg">✕</button>
-        </div>
-        <div class="p-5 overflow-y-auto space-y-6">
-          <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-4">
-            <div class="flex items-center justify-between gap-2 flex-wrap">
-              <h3 class="text-lg font-extrabold text-slate-900">🔗 روابط الأدمن والجيران للتجربة والمشاركة</h3>
-              <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">☁️ متزامن سحابياً</span>
-            </div>
-
-            <div class="p-3.5 rounded-2xl bg-white border border-slate-200 space-y-2">
-              <div class="flex items-center justify-between gap-2 flex-wrap">
-                <label class="block text-sm font-extrabold text-slate-900">🛡️ لينك الأدمن (اتحاد الملاك — قابل للتعديل):</label>
-                <div class="flex items-center gap-1.5">
-                  <button type="button" onclick="switchToAdmin()"
-                    class="px-3 py-1.5 rounded-lg bg-primary-600 hover:bg-primary-700 text-white font-bold text-xs">
-                    فتح الأدمن الآن
-                  </button>
-                  <button type="button" onclick="openLinkInNewTabOrSwitch('admin')"
-                    class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs">
-                    نافذة جديدة ↗
-                  </button>
-                </div>
-              </div>
-              <div class="flex flex-col sm:flex-row gap-2">
-                <input type="text" readonly value="${adminLink}" dir="ltr"
-                  class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm font-mono text-left select-all" />
-                <button type="button" onclick="copyTextToClipboard('${adminLink}', 'تم نسخ لينك الأدمن بنجاح 📋')"
-                  class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm shrink-0">
-                  📋 نسخ لينك الأدمن
-                </button>
-              </div>
-            </div>
-
-            <div class="p-3.5 rounded-2xl bg-white border border-slate-200 space-y-2">
-              <div class="flex items-center justify-between gap-2 flex-wrap">
-                <label class="block text-sm font-extrabold text-slate-900">🏠 لينك الجيران (للمشاركة مع السكان):</label>
-                <div class="flex items-center gap-1.5">
-                  <button type="button" onclick="openResidentPortalDirect()"
-                    class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs">
-                    فتح بوابة الجيران الآن
-                  </button>
-                  <button type="button" onclick="openLinkInNewTabOrSwitch('resident')"
-                    class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs">
-                    نافذة جديدة ↗
-                  </button>
-                </div>
-              </div>
-              <div class="flex flex-col sm:flex-row gap-2">
-                <input type="text" readonly value="${residentLink}" dir="ltr"
-                  class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm font-mono text-left select-all" />
-                <button type="button" onclick="copyTextToClipboard('${residentLink}', 'تم نسخ لينك الجيران بنجاح 📋')"
-                  class="px-4 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white font-bold text-sm shrink-0">
-                  📋 نسخ لينك الجيران
-                </button>
-              </div>
-            </div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <button type="button" onclick="copyTextToClipboard(${JSON.stringify(shareInviteText)}, 'تم نسخ رسالة الدعوة الكاملة للجيران 📋')"
-                class="py-2.5 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-sm">
-                📋 نسخ رسالة الدعوة للجيران
-              </button>
-              <button type="button" onclick="openWhatsAppWithMessage('', ${JSON.stringify(shareInviteText)})"
-                class="py-2.5 px-3 rounded-xl bg-green-600 hover:bg-green-700 text-white font-extrabold text-sm">
-                💬 إرسال الدعوة على واتساب
-              </button>
-            </div>
-          </div>
-
-          <div class="p-4 rounded-2xl border-2 ${currentUser.role === 'admin' ? 'border-primary-600 bg-primary-50/50' : 'border-slate-200 bg-white'} space-y-3">
-            <div class="flex items-center justify-between gap-3 flex-wrap">
-              <div>
-                <h3 class="text-lg font-extrabold text-slate-900">🛡️ اتحاد الملاك (الأدمن)</h3>
-                <p class="text-base text-slate-600 mt-0.5">إدارة كاملة للـ 24 شقة، تأكيد إيصالات InstaPay، الصيانة، المصاريف، والتقارير.</p>
-              </div>
-              <button onclick="switchToAdmin()" class="px-5 py-3 rounded-xl bg-primary-600 hover:bg-primary-700 text-white font-bold text-base shadow-sm">
-                دخول كأدمن
-              </button>
-            </div>
-            <div class="pt-2 border-t border-slate-200/80 flex flex-wrap items-center gap-2">
-              <span class="text-sm font-bold text-slate-600">رمز PIN للأدمن (اختياري):</span>
-              <input type="password" id="adminPinInput" placeholder="اتركه فارغاً أو أدخل PIN"
-                class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-sm font-bold w-44" />
-              <span class="text-xs text-slate-500">(الافتراضي: ${appState.settings.adminPin})</span>
-            </div>
-          </div>
-
-          <div class="p-4 rounded-2xl border-2 ${currentUser.role === 'resident' ? 'border-primary-600 bg-primary-50/50' : 'border-slate-200 bg-white'} space-y-4">
+          <div class="p-4 rounded-2xl border-2 border-primary-600 bg-white space-y-4">
             <div>
-              <h3 class="text-lg font-extrabold text-slate-900">🏠 دخول ساكن (برقم الشقة وكلمة المرور)</h3>
-              <p class="text-base text-slate-600 mt-1">إذا كانت هذه أول مرة تدخل فيها، اكتب رقم شقتك وأنشئ كلمة مرور جديدة ليتم حفظها ومزامنتها تلقائياً.</p>
+              <h3 class="text-lg font-extrabold text-slate-900">🔑 تسجيل الدخول برقم الشقة (1 إلى 24)</h3>
+              <p class="text-base text-slate-600 mt-1">
+                أدخل رقم شقتك وكلمة المرور للدخول مباشرة إلى حسابك.
+              </p>
             </div>
 
             <div id="residentAuthStatusBanner" class="p-3 rounded-2xl bg-slate-100 border border-slate-200 text-sm font-bold text-slate-700">
@@ -1365,7 +1213,7 @@
             <form onsubmit="handleResidentLogin(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label class="block font-bold text-slate-800 mb-1.5">رقم الشقة (1 إلى 24)</label>
-                <input type="number" id="loginAptNum" min="1" max="24" required value="4"
+                <input type="number" id="loginAptNum" min="1" max="24" required value="${activeAptNum}" placeholder="أدخل رقم الشقة..."
                   oninput="syncResidentAuthFormState()"
                   class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-primary-600 focus:outline-none text-base font-bold" />
               </div>
@@ -1380,16 +1228,11 @@
                   class="w-full px-4 py-3 rounded-xl border border-primary-300 bg-emerald-50/40 focus:border-primary-600 focus:outline-none text-base font-bold" />
               </div>
               <div class="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 pt-1">
-                <button type="button" onclick="fillDemoResident()" class="text-sm font-bold text-primary-700 hover:underline">
-                  💡 مثال: شقة 4
-                </button>
-                <button type="submit" id="residentAuthSubmitBtn" class="px-6 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-base">
-                  تسجيل دخول الساكن
-                </button>
-              </div>
-              <div class="sm:col-span-2 flex justify-end">
                 <button type="button" onclick="openForgotPasswordModal()" class="text-sm font-extrabold text-indigo-700 hover:underline">
                   🔑 نسيت كلمة المرور؟ (إعادة تعيين وتأكيد عبر واتساب)
+                </button>
+                <button type="submit" id="residentAuthSubmitBtn" class="px-6 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-base">
+                  تسجيل الدخول
                 </button>
               </div>
             </form>
@@ -1398,12 +1241,6 @@
       `;
       openModal(html);
       setTimeout(() => syncResidentAuthFormState(), 0);
-    }
-
-    function fillDemoResident() {
-      const numInput = document.getElementById('loginAptNum');
-      if (numInput) numInput.value = 4;
-      syncResidentAuthFormState();
     }
 
     function syncResidentAuthFormState() {
@@ -1416,7 +1253,17 @@
       const btnEl = document.getElementById('residentAuthSubmitBtn');
       if (!numEl || !bannerEl || !labelEl || !passEl || !confirmWrap || !confirmEl || !btnEl) return;
 
-      const num = parseInt(numEl.value, 10);
+      const rawVal = String(numEl.value || '').trim();
+      if (!rawVal) {
+        bannerEl.className = 'p-3 rounded-2xl bg-slate-100 border border-slate-200 text-sm font-bold text-slate-700';
+        bannerEl.textContent = 'أدخل رقم الشقة (1 إلى 24) للتحقق من حالة كلمة المرور.';
+        confirmWrap.classList.add('hidden');
+        confirmEl.required = false;
+        btnEl.textContent = 'تسجيل الدخول';
+        return;
+      }
+
+      const num = parseInt(rawVal, 10);
       const apt = appState && Array.isArray(appState.apartments)
         ? appState.apartments.find(a => a.number === num)
         : null;
@@ -1440,19 +1287,19 @@
         btnEl.textContent = 'إنشاء الباسوورد والدخول';
       } else {
         bannerEl.className = 'p-3 rounded-2xl bg-indigo-50 border border-indigo-200 text-sm font-bold text-indigo-900';
-        bannerEl.textContent = `🔐 شقة ${apt.number} (${apt.ownerName}) — تم تعيين كلمة مرور مسبقاً، أدخل الباسوورد للدخول.`;
+        bannerEl.textContent = `🔐 شقة ${apt.number} (${apt.ownerName}) — أدخل كلمة المرور للدخول.`;
         labelEl.textContent = 'كلمة المرور (الباسوورد)';
         passEl.placeholder = 'أدخل كلمة مرور الشقة...';
         confirmWrap.classList.add('hidden');
         confirmEl.required = false;
         confirmEl.value = '';
-        btnEl.textContent = 'تسجيل دخول الساكن';
+        btnEl.textContent = 'تسجيل الدخول';
       }
     }
 
     function openForgotPasswordModal() {
       const prefillNumEl = document.getElementById('loginAptNum');
-      const prefillNum = prefillNumEl && prefillNumEl.value ? parseInt(prefillNumEl.value, 10) : 1;
+      const prefillNum = prefillNumEl && prefillNumEl.value ? parseInt(prefillNumEl.value, 10) : '';
 
       openModal(`
         <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
@@ -1466,7 +1313,7 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
               <label class="block font-bold text-slate-800 mb-1">رقم الشقة (1 إلى 24)</label>
-              <input type="number" id="forgotAptNum" min="1" max="24" required value="${prefillNum}"
+              <input type="number" id="forgotAptNum" min="1" max="24" required value="${prefillNum}" placeholder="رقم الشقة..."
                 class="w-full px-4 py-3 rounded-xl border border-slate-300 font-bold text-base" />
             </div>
             <div>
@@ -1490,7 +1337,7 @@
             <span class="font-bold text-green-950 text-sm">💬 إرسال رسالة تأكيد كلمة المرور الجديدة على واتساب بعد الحفظ</span>
           </label>
           <div class="flex flex-wrap items-center justify-between gap-2 pt-2">
-            <button type="button" onclick="openRoleSwitcherModal()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm">
+            <button type="button" onclick="closeModal(); renderApp();" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-sm">
               ← رجوع لتسجيل الدخول
             </button>
             <button type="submit" class="px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-base">
@@ -1541,11 +1388,12 @@
       showToast(`تم تعيين كلمة المرور الجديدة لشقة ${apt.number} بنجاح ✅`);
 
       if (sendWaConfirm) {
-        const confirmMsg = `تأكيد بيانات الدخول لتطبيق عمارة ${appState.settings.buildingName || 'زهرة العاصمة 319'} 🏢\nالساكن: ${apt.ownerName}\nرقم الشقة: ${apt.number}\nكلمة المرور الجديدة: ${newPass}\nرابط الدخول: ${getRoleUrl('resident')}`;
+        const confirmMsg = `تأكيد بيانات الدخول لتطبيق عمارة ${appState.settings.buildingName || 'زهرة العاصمة 319'} 🏢\nالساكن: ${apt.ownerName}\nرقم الشقة: ${apt.number}\nكلمة المرور الجديدة: ${newPass}\nرابط التطبيق: ${getPortalUrl()}`;
         openWhatsAppWithMessage(inputPhone || apt.phone, confirmMsg);
       }
 
-      openRoleSwitcherModal();
+      closeModal();
+      renderApp();
       setTimeout(() => {
         const loginNumEl = document.getElementById('loginAptNum');
         if (loginNumEl) {
@@ -1561,24 +1409,8 @@
       const passInfo = (apt.password && String(apt.password).trim())
         ? `كلمة المرور الحالية للشقة: ${apt.password}`
         : `لم يتم إنشاء كلمة مرور بعد (يمكنك إنشاء كلمة مرور جديدة عند أول دخول برقم الشقة ${apt.number})`;
-      const msg = `تحية طيبة أستاذ/ة ${apt.ownerName} 🏢\nبيانات الدخول لبوابة سكان عمارة ${appState.settings.buildingName || 'زهرة العاصمة 319'}:\n• رقم الشقة: ${apt.number}\n• ${passInfo}\n• رابط بوابة السكان: ${getRoleUrl('resident')}`;
+      const msg = `تحية طيبة أستاذ/ة ${apt.ownerName} 🏢\nبيانات الدخول لتطبيق عمارة ${appState.settings.buildingName || 'زهرة العاصمة 319'}:\n• رقم الشقة: ${apt.number}\n• ${passInfo}\n• رابط التطبيق: ${getPortalUrl()}`;
       openWhatsAppWithMessage(apt.phone, msg);
-    }
-
-    function switchToAdmin() {
-      const pinField = document.getElementById('adminPinInput');
-      const enteredPin = pinField ? pinField.value.trim() : '';
-      if (enteredPin && enteredPin !== String(appState.settings.adminPin)) {
-        showToast('رمز PIN الخاص بالأدمن غير صحيح', 'error');
-        return;
-      }
-      clearLoggedResidentApt();
-      currentUser = { role: 'admin', aptNumber: null };
-      activeTab = 'dashboard';
-      persistRoleSafely('admin');
-      closeModal();
-      renderApp();
-      showToast('تم التبديل إلى وضع اتحاد الملاك (الأدمن)');
     }
 
     function handleResidentLogin(e) {
@@ -1619,12 +1451,15 @@
       }
 
       saveLoggedResidentApt(num);
-      currentUser = { role: 'resident', aptNumber: num };
-      activeTab = 'my_apt';
-      persistRoleSafely('resident');
+      currentUser = resolveUserFromApartment(num);
+      activeTab = currentUser.role === 'admin' ? 'dashboard' : 'my_apt';
       closeModal();
       renderApp();
-      showToast(`أهلاً بك يا ${apt.ownerName} (شقة ${num})`);
+      if (currentUser.role === 'admin') {
+        showToast(`أهلاً بك يا ${apt.ownerName} (شقة ${num} — أدمن) 🛡️`);
+      } else {
+        showToast(`أهلاً بك يا ${apt.ownerName} (شقة ${num}) 🏠`);
+      }
     }
 
     function renderResidentLoginPrompt() {
@@ -1632,18 +1467,18 @@
         <div class="max-w-xl mx-auto bg-white p-6 sm:p-8 rounded-3xl border border-slate-200 shadow-sm space-y-5">
           <div class="text-center space-y-2">
             <div class="w-16 h-16 mx-auto rounded-2xl bg-primary-100 text-primary-700 flex items-center justify-center text-3xl">🏠</div>
-            <h2 class="text-2xl font-extrabold text-slate-900">تسجيل دخول سكان زهرة العاصمة 319</h2>
-            <p class="text-base text-slate-600">أدخل رقم شقتك (1 إلى 24) وكلمة المرور — وسيظل حسابك مفتوحاً حتى بعد عمل ريفريش للصفحة.</p>
+            <h2 class="text-2xl font-extrabold text-slate-900">تسجيل الدخول — عمارة زهرة العاصمة 319</h2>
+            <p class="text-base text-slate-600">أدخل رقم شقتك (1 إلى 24) وكلمة المرور للوصول إلى حسابك.</p>
           </div>
 
           <div id="residentAuthStatusBanner" class="p-3.5 rounded-2xl bg-slate-100 border border-slate-200 text-sm font-bold text-slate-700">
-            أدخل رقم الشقة للتحقق من حالة كلمة المرور.
+            أدخل رقم الشقة (1 إلى 24) للتحقق من حالة كلمة المرور.
           </div>
 
           <form onsubmit="handleResidentLogin(event)" class="space-y-4">
             <div>
               <label class="block font-bold text-slate-800 mb-1.5">رقم الشقة (1 إلى 24)</label>
-              <input type="number" id="loginAptNum" min="1" max="24" required placeholder="أدخل رقم شقتك"
+              <input type="number" id="loginAptNum" min="1" max="24" required placeholder="أدخل رقم شقتك (1 - 24)"
                 oninput="syncResidentAuthFormState()"
                 class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-primary-600 focus:outline-none text-base font-bold" />
             </div>
@@ -1659,7 +1494,7 @@
             </div>
             <div class="flex flex-col gap-2 pt-1">
               <button type="submit" id="residentAuthSubmitBtn" class="w-full py-3.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white font-extrabold text-base">
-                دخول إلى شقتي
+                تسجيل الدخول
               </button>
               <button type="button" onclick="openForgotPasswordModal()" class="text-sm font-extrabold text-indigo-700 hover:underline text-center pt-1">
                 🔑 نسيت كلمة المرور؟ (إعادة تعيين وتأكيد عبر واتساب)
@@ -1674,6 +1509,11 @@
      * 8. نافذة الإشعارات
      *************************************************************************/
     function updateNotifBadge() {
+      if (!currentUser || !currentUser.isAuthenticated) {
+        const badge = document.getElementById('notifBadge');
+        if (badge) badge.classList.add('hidden');
+        return;
+      }
       const relevant = appState.notifications.filter(n =>
         currentUser.role === 'admin' ? true : (n.targetRole === 'all' || n.targetRole === `apt_${currentUser.aptNumber}`)
       );
@@ -1689,6 +1529,12 @@
     }
 
     function openNotificationsModal() {
+      if (!currentUser || !currentUser.isAuthenticated) {
+        renderApp();
+        setTimeout(() => syncResidentAuthFormState(), 0);
+        showToast('يرجى تسجيل الدخول برقم الشقة أولاً لعرض الإشعارات', 'info');
+        return;
+      }
       const relevant = appState.notifications.filter(n =>
         currentUser.role === 'admin' ? true : (n.targetRole === 'all' || n.targetRole === `apt_${currentUser.aptNumber}`)
       );
@@ -1723,6 +1569,30 @@
      * 9. بناء قوائم التنقل وتحديث الواجهة الرئيسية
      *************************************************************************/
     function renderNavigation() {
+      const headerTitle = document.getElementById('headerBuildingTitle');
+      if (headerTitle) {
+        headerTitle.textContent = appState.settings.buildingName || 'زهرة العاصمة 319';
+      }
+
+      const desktopNav = document.getElementById('desktopNav');
+      const mobileNav = document.getElementById('mobileNav');
+      const quickAddCatBtn = document.getElementById('quickAddCatBtn');
+      const roleSub = document.getElementById('roleSubtitle');
+      const roleBtnText = document.getElementById('currentRoleBtnText');
+
+      if (!currentUser || !currentUser.isAuthenticated || !currentUser.aptNumber) {
+        if (quickAddCatBtn) quickAddCatBtn.classList.add('hidden');
+        if (desktopNav) desktopNav.classList.add('hidden');
+        if (mobileNav) mobileNav.classList.add('hidden');
+        if (roleSub) roleSub.textContent = 'تسجيل الدخول برقم الشقة (1 إلى 24)';
+        if (roleBtnText) roleBtnText.textContent = 'تسجيل الدخول';
+        return;
+      }
+
+      if (desktopNav) desktopNav.classList.remove('md:block');
+      if (desktopNav) desktopNav.classList.add('hidden', 'md:block');
+      if (mobileNav) mobileNav.classList.remove('hidden');
+
       const customCats = getCustomCategories();
       const adminCustomTabs = customCats.map(c => ({
         id: `custom_${c.id}`,
@@ -1764,12 +1634,6 @@
         activeTab = tabs[0].id;
       }
 
-      const headerTitle = document.getElementById('headerBuildingTitle');
-      if (headerTitle) {
-        headerTitle.textContent = appState.settings.buildingName || 'زهرة العاصمة 319';
-      }
-
-      const quickAddCatBtn = document.getElementById('quickAddCatBtn');
       if (quickAddCatBtn) {
         if (currentUser.role === 'admin') {
           quickAddCatBtn.classList.remove('hidden');
@@ -1778,22 +1642,20 @@
         }
       }
 
-      const roleSub = document.getElementById('roleSubtitle');
-      const roleBtnText = document.getElementById('currentRoleBtnText');
       if (currentUser.role === 'admin') {
-        roleSub.textContent = `لوحة اتحاد الملاك (الأدمن) • ${appState.settings.currentMonth}`;
-        roleBtnText.textContent = 'أدمن / مشاركة';
-      } else if (currentUser.aptNumber) {
+        const aptLabel = currentUser.aptNumber === PRIMARY_ADMIN_APT
+          ? 'شقة 4 • الأدمن الأساسي'
+          : `شقة ${currentUser.aptNumber} • أدمن`;
+        roleSub.textContent = `${aptLabel} • ${appState.settings.currentMonth}`;
+        roleBtnText.textContent = `شقة ${currentUser.aptNumber}`;
+      } else {
         const apt = appState.apartments.find(a => a.number === currentUser.aptNumber);
         roleSub.textContent = apt ? `شقة ${apt.number} • ${apt.ownerName}` : `شقة ${currentUser.aptNumber}`;
         roleBtnText.textContent = `شقة ${currentUser.aptNumber}`;
-      } else {
-        roleSub.textContent = `بوابة السكان • ${appState.settings.currentMonth}`;
-        roleBtnText.textContent = 'دخول ساكن';
       }
 
-      const desktopNav = document.getElementById('desktopNavItems');
-      desktopNav.innerHTML = tabs.map(t => {
+      const desktopNavItems = document.getElementById('desktopNavItems');
+      desktopNavItems.innerHTML = tabs.map(t => {
         const active = t.id === activeTab;
         const pendingBadge = (t.id === 'collection' && currentUser.role === 'admin')
           ? getPendingReceiptsCountBadge() : '';
@@ -1817,7 +1679,7 @@
         </button>
       ` : '');
 
-      const mobileNav = document.getElementById('mobileNavItems');
+      const mobileNavItems = document.getElementById('mobileNavItems');
       const mobileTabs = currentUser.role === 'admin'
         ? [
             { id: 'dashboard', label: 'الرئيسية', icon: '📊' },
@@ -1835,7 +1697,7 @@
             ...(residentCustomTabs.length ? [{ id: 'more_menu', label: 'الأقسام', icon: '📂' }] : [])
           ];
 
-      mobileNav.innerHTML = mobileTabs.map(t => {
+      mobileNavItems.innerHTML = mobileTabs.map(t => {
         const active = t.id === activeTab || (t.id === 'more_menu' && (activeTab === 'announcements' || activeTab === 'settings' || activeTab.startsWith('custom_')));
         return `
           <button onclick="${t.id === 'more_menu' ? 'openMobileMoreMenu()' : `setActiveTab('${t.id}')`}"
@@ -1882,7 +1744,7 @@
             </button>
           ` : ''}
           <button onclick="closeModal(); openRoleSwitcherModal()" class="p-4 rounded-2xl bg-primary-50 border border-primary-200 flex items-center gap-3 text-lg font-bold text-primary-800">
-            <span>👤</span> <span>${currentUser.role === 'resident' ? 'حساب الساكن / تسجيل الخروج' : 'الحسابات وروابط المشاركة'}</span>
+            <span>👤</span> <span>تبديل الحساب / تسجيل الدخول</span>
           </button>
         </div>
       `, 'max-w-md');
@@ -1903,6 +1765,12 @@
         renderNavigation();
         const main = document.getElementById('appMain');
 
+        if (!currentUser || !currentUser.isAuthenticated || !currentUser.aptNumber) {
+          main.innerHTML = renderResidentLoginPrompt();
+          setTimeout(() => syncResidentAuthFormState(), 0);
+          return;
+        }
+
         if (activeTab && activeTab.startsWith('custom_')) {
           const catId = activeTab.replace('custom_', '');
           main.innerHTML = renderCustomCategoryScreen(catId);
@@ -1921,20 +1789,12 @@
             default: main.innerHTML = renderAdminDashboard();
           }
         } else {
-          if (!currentUser.aptNumber && activeTab === 'my_apt') {
-            main.innerHTML = renderResidentLoginPrompt();
-            setTimeout(() => syncResidentAuthFormState(), 0);
-            return;
-          }
           switch (activeTab) {
             case 'my_apt': main.innerHTML = renderResidentHome(); break;
-            case 'pay_instapay':
-              main.innerHTML = currentUser.aptNumber ? renderResidentPayScreen() : renderResidentLoginPrompt();
-              if (!currentUser.aptNumber) setTimeout(() => syncResidentAuthFormState(), 0);
-              break;
+            case 'pay_instapay': main.innerHTML = renderResidentPayScreen(); break;
             case 'maintenance': main.innerHTML = renderMaintenanceScreen(); break;
             case 'announcements': main.innerHTML = renderAnnouncementsScreen(); break;
-            default: main.innerHTML = currentUser.aptNumber ? renderResidentHome() : renderResidentLoginPrompt();
+            default: main.innerHTML = renderResidentHome();
           }
         }
       } catch (err) {
@@ -1948,7 +1808,7 @@
     function renderAnnouncementsScreen() {
       const list = Array.isArray(appState.announcements) ? appState.announcements : [];
       const suggestions = Array.isArray(appState.suggestionsPolls) ? appState.suggestionsPolls : [];
-      const residentLink = getRoleUrl('resident');
+      const portalLink = getPortalUrl();
 
       return `
         <div class="space-y-6">
@@ -1974,7 +1834,7 @@
             ${list.length === 0
               ? `<div class="bg-white p-8 rounded-3xl border border-slate-200 text-center text-slate-500 text-lg">لا توجد إعلانات منشورة حالياً.</div>`
               : list.map(ann => {
-                  const waAnnText = `📢 *إعلان هام — ${appState.settings.buildingName || 'زهرة العاصمة 319'}*\n*${ann.title}* (${ann.tag || 'تنبيه عام'})\n\n${ann.body}\n\n🔗 لمتابعة تفاصيل العمارة:\n${residentLink}`;
+                  const waAnnText = `📢 *إعلان هام — ${appState.settings.buildingName || 'زهرة العاصمة 319'}*\n*${ann.title}* (${ann.tag || 'تنبيه عام'})\n\n${ann.body}\n\n🔗 لمتابعة تفاصيل العمارة:\n${portalLink}`;
                   return `
                     <div class="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm space-y-3">
                       <div class="flex items-start justify-between gap-3 flex-wrap">
@@ -2010,7 +1870,7 @@
               ? `<div class="bg-white p-8 rounded-3xl border border-slate-200 text-center text-slate-500 text-base">لا توجد اقتراحات حالياً. اضغط على «💡 إضافة اقتراح / تصويت» لمشاركة فكرة مع الجيران.</div>`
               : suggestions.map(sug => {
                   const voters = Array.isArray(sug.voters) ? sug.voters : [];
-                  const waSugText = `💡 *اقتراح / تصويت لسكان ${appState.settings.buildingName || 'زهرة العاصمة 319'}*\n*${sug.title}*\n${sug.body}\n\n✅ عدد المؤيدين حتى الآن: ${voters.length} شقة\n🔗 شارك برأيك وتصويتك من هنا:\n${residentLink}`;
+                  const waSugText = `💡 *اقتراح / تصويت لسكان ${appState.settings.buildingName || 'زهرة العاصمة 319'}*\n*${sug.title}*\n${sug.body}\n\n✅ عدد المؤيدين حتى الآن: ${voters.length} شقة\n🔗 شارك برأيك وتصويتك من هنا:\n${portalLink}`;
                   return `
                     <div class="bg-white p-5 rounded-3xl border border-indigo-200 shadow-sm space-y-3">
                       <div class="flex items-start justify-between gap-3 flex-wrap">
@@ -2105,7 +1965,7 @@
       showToast('تم نشر الإعلان ومزامنته مع السكان ✅');
 
       if (shareWaNow) {
-        const waAnnText = `📢 *إعلان هام — ${appState.settings.buildingName || 'زهرة العاصمة 319'}*\n*${title}* (${tag})\n\n${body}\n\n🔗 لمتابعة تفاصيل العمارة:\n${getRoleUrl('resident')}`;
+        const waAnnText = `📢 *إعلان هام — ${appState.settings.buildingName || 'زهرة العاصمة 319'}*\n*${title}* (${tag})\n\n${body}\n\n🔗 لمتابعة تفاصيل العمارة:\n${getPortalUrl()}`;
         openWhatsAppWithMessage('', waAnnText);
       }
     }
@@ -2152,8 +2012,8 @@
       const body = document.getElementById('sugBody').value.trim();
       const shareWaNow = document.getElementById('sugShareWaNow') && document.getElementById('sugShareWaNow').checked;
 
-      let authorLabel = 'اتحاد الملاك (الأدمن)';
-      if (currentUser.role === 'resident' && currentUser.aptNumber) {
+      let authorLabel = `شقة ${PRIMARY_ADMIN_APT} (الأدمن الأساسي)`;
+      if (currentUser && currentUser.aptNumber) {
         const apt = appState.apartments.find(a => a.number === currentUser.aptNumber);
         authorLabel = apt ? `شقة ${apt.number} (${apt.ownerName})` : `شقة ${currentUser.aptNumber}`;
       }
@@ -2174,7 +2034,7 @@
       showToast('تم نشر الاقتراح ومزامنته بنجاح ✅');
 
       if (shareWaNow) {
-        const waSugText = `💡 *اقتراح جديد لسكان ${appState.settings.buildingName || 'زهرة العاصمة 319'}*\n*${title}*\n${body}\n\n🔗 للتصويت والمشاركة:\n${getRoleUrl('resident')}`;
+        const waSugText = `💡 *اقتراح جديد لسكان ${appState.settings.buildingName || 'زهرة العاصمة 319'}*\n*${title}*\n${body}\n\n🔗 للتصويت والمشاركة:\n${getPortalUrl()}`;
         openWhatsAppWithMessage('', waSugText);
       }
     }
@@ -2183,9 +2043,9 @@
       const sug = (appState.suggestionsPolls || []).find(s => s.id === sugId);
       if (!sug) return;
       if (!Array.isArray(sug.voters)) sug.voters = [];
-      const voterKey = currentUser.role === 'resident' && currentUser.aptNumber
+      const voterKey = currentUser && currentUser.aptNumber
         ? `apt_${currentUser.aptNumber}`
-        : 'admin';
+        : `apt_${PRIMARY_ADMIN_APT}`;
 
       const idx = sug.voters.indexOf(voterKey);
       if (idx === -1) {
@@ -2213,13 +2073,14 @@
       const stats = calculateFinancialSummary();
       const pendingReceipts = appState.receipts.filter(r => r.status === 'قيد المراجعة');
       const openMaintenance = appState.maintenance.filter(m => m.status !== 'تم');
+      const adminList = getAdminApartmentsList();
 
       return `
         <div class="space-y-6">
           <div class="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-4">
             <div>
               <h2 class="text-2xl font-extrabold text-slate-900">ملخص عمارة زهرة العاصمة 319</h2>
-              <p class="text-base text-slate-600 mt-1">الشهر الحالي: <strong class="text-primary-700">${appState.settings.currentMonth}</strong> • الاشتراك الشهري: <strong>${appState.settings.monthlyFee} ج.م</strong> • <span class="text-emerald-700 font-bold">☁️ المزامنة السحابية مفعلة</span></p>
+              <p class="text-base text-slate-600 mt-1">الشهر الحالي: <strong class="text-primary-700">${appState.settings.currentMonth}</strong> • الأدمن الأساسي: <strong>شقة 4</strong> (${adminList.length} أدمن) • <span class="text-emerald-700 font-bold">☁️ المزامنة السحابية مفعلة</span></p>
             </div>
             <div class="flex flex-wrap gap-2">
               <button onclick="openQuickNumbersEditModal()" class="px-4 py-3 rounded-2xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-base flex items-center gap-2 shadow-sm transition">
@@ -2369,14 +2230,18 @@
         ? `<div class="col-span-full bg-white p-8 rounded-3xl border border-slate-200 text-center text-slate-500 text-lg">لا توجد شقق مطابقة لبحثك.</div>`
         : pageItems.map(apt => {
             const rec = getAptCurrentMonthRecord(apt);
+            const isAdminApt = isApartmentAdmin(apt.number);
             return `
               <div onclick="openApartmentDetailsModal(${apt.number})"
-                class="cursor-pointer bg-white p-5 rounded-3xl border-2 border-slate-200 hover:border-primary-500 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-4">
+                class="cursor-pointer bg-white p-5 rounded-3xl border-2 ${isAdminApt ? 'border-primary-300' : 'border-slate-200'} hover:border-primary-500 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-4">
                 <div>
-                  <div class="flex items-center justify-between gap-2 mb-3">
-                    <span class="px-3.5 py-1.5 rounded-2xl bg-slate-900 text-white font-extrabold text-lg">
-                      شقة ${apt.number}
-                    </span>
+                  <div class="flex items-center justify-between gap-2 mb-3 flex-wrap">
+                    <div class="flex items-center gap-1.5">
+                      <span class="px-3.5 py-1.5 rounded-2xl bg-slate-900 text-white font-extrabold text-lg">
+                        شقة ${apt.number}
+                      </span>
+                      ${isAdminApt ? `<span class="px-2.5 py-1 rounded-xl bg-primary-100 text-primary-800 border border-primary-200 text-xs font-extrabold">🛡️ أدمن</span>` : ''}
+                    </div>
                     ${getStatusBadge(rec.status)}
                   </div>
                   <h3 class="text-lg font-extrabold text-slate-900 leading-snug">${apt.ownerName}</h3>
@@ -2399,7 +2264,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 class="text-2xl font-extrabold text-slate-900">شقق العمارة (1 إلى 24)</h2>
-                <p class="text-base text-slate-600">اضغط على أي شقة لتعديل بياناتها أو مراجعة سجل الدفع الشهري</p>
+                <p class="text-base text-slate-600">اضغط على أي شقة لتعديل بياناتها أو إدارة صلاحية الأدمن أو مراجعة سجل الدفع</p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
                 <button onclick="openBulkUpdateAptsModal()" class="px-4 py-2 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm flex items-center gap-1.5">
@@ -2412,7 +2277,7 @@
 
             <div class="flex flex-col sm:flex-row gap-3">
               <input type="text" value="${aptSearchQuery}" oninput="onAptSearch(this.value)"
-                placeholder="ابحث برقم الشقة (مثلاً 12) أو اسم صاحب الشقة أو الهاتف..."
+                placeholder="ابحث برقم الشقة أو اسم صاحب الشقة أو الهاتف..."
                 class="flex-1 px-4 py-3 rounded-xl border border-slate-300 focus:border-primary-600 focus:outline-none text-base font-bold" />
               <div class="flex flex-wrap gap-2">
                 ${['الكل', 'مسدد', 'غير مسدد', 'متأخر'].map(st => `
@@ -2470,7 +2335,7 @@
     }
 
     /*************************************************************************
-     * 12. ملف الشقة التفصيلي + التعديل + سجل الدفع + واتساب
+     * 12. ملف الشقة التفصيلي + التعديل + صلاحية الأدمن + سجل الدفع + واتساب
      *************************************************************************/
     function openApartmentDetailsModal(aptNum) {
       const apt = appState.apartments.find(a => a.number === aptNum);
@@ -2486,6 +2351,8 @@
       const aptReceipts = (appState.receipts || []).filter(r => r.aptNumber === apt.number);
       const aptMaintenance = (appState.maintenance || []).filter(m => m.aptNumber === apt.number);
       const hasCustomPass = Boolean(apt.password && String(apt.password).trim().length > 0);
+      const isAdminApt = isApartmentAdmin(apt.number);
+      const isPrimaryAdmin = apt.number === PRIMARY_ADMIN_APT;
 
       const historyRows = apt.paymentHistory.map((h, idx) => `
         <tr class="border-b border-slate-200">
@@ -2507,12 +2374,33 @@
           <div class="flex items-center gap-3 flex-wrap">
             <span class="px-3.5 py-1.5 rounded-2xl bg-slate-900 text-white font-extrabold text-lg">شقة ${apt.number}</span>
             <h2 class="text-xl font-extrabold text-slate-900">ملف الشقة وكافة معلومات الساكن</h2>
+            ${isAdminApt ? `<span class="px-3 py-1 rounded-full text-xs font-extrabold bg-primary-100 text-primary-800 border border-primary-200">${isPrimaryAdmin ? '🛡️ أدمن أساسي' : '🛡️ أدمن'}</span>` : ''}
             ${getStatusBadge(currentRec.status)}
           </div>
           <button onclick="closeModal()" class="w-10 h-10 rounded-xl bg-slate-200 hover:bg-slate-300 font-bold text-lg">✕</button>
         </div>
 
         <div class="p-5 overflow-y-auto space-y-6">
+          <div class="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-200 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-base font-extrabold text-indigo-950">🛡️ صلاحية الأدمن لشقة ${apt.number}</h3>
+              <p class="text-xs text-indigo-800 mt-0.5">
+                ${isPrimaryAdmin
+                  ? 'شقة 4 هي الأدمن الأساسي للتطبيق ولا يمكن إزالة صلاحيتها.'
+                  : (isAdminApt ? 'هذه الشقة تمتلك صلاحية الأدمن حالياً ويمكن إزالتها في أي وقت.' : 'هذه الشقة حساب ساكن عادي ويمكن جعلها أدمن عند الحاجة.')}
+              </p>
+            </div>
+            <div>
+              ${isPrimaryAdmin
+                ? `<span class="px-3.5 py-2 rounded-xl bg-primary-700 text-white font-extrabold text-xs">أدمن أساسي ثابت</span>`
+                : (isAdminApt
+                    ? `<button type="button" onclick="revokeAdminFromApartment(${apt.number}); openApartmentDetailsModal(${apt.number});" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs">✕ إزالة الأدمن</button>`
+                    : `<button type="button" onclick="grantAdminToApartment(${apt.number}); openApartmentDetailsModal(${apt.number});" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs">🛡️ جعلها أدمن</button>`
+                  )
+              }
+            </div>
+          </div>
+
           <div class="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-slate-50 to-emerald-50/40 border border-slate-200 space-y-4">
             <div class="flex items-center justify-between flex-wrap gap-2">
               <h3 class="text-lg font-extrabold text-slate-900">👤 المعلومات الكاملة للساكن والشقة</h3>
@@ -2739,7 +2627,7 @@
      *************************************************************************/
     function buildReminderMessageForApt(apt) {
       const rec = getAptCurrentMonthRecord(apt);
-      return `تحية طيبة أستاذ/ة ${apt.ownerName}،\nنود تذكيركم بلطف بسداد اشتراك اتحاد ملاك عمارة ${appState.settings.buildingName || 'زهرة العاصمة 319'} الخاص بشقة رقم (${apt.number}) عن شهر (${rec.month}) بقيمة (${rec.amount} ج.م).\nيمكنكم التحويل عبر InstaPay على: ${appState.settings.instapayAddress}\nورفع صورة الإيصال على تطبيق العمارة:\n${getRoleUrl('resident')}\nمع خالص الشكر والتقدير — إدارة اتحاد الملاك.`;
+      return `تحية طيبة أستاذ/ة ${apt.ownerName}،\nنود تذكيركم بلطف بسداد اشتراك اتحاد ملاك عمارة ${appState.settings.buildingName || 'زهرة العاصمة 319'} الخاص بشقة رقم (${apt.number}) عن شهر (${rec.month}) بقيمة (${rec.amount} ج.م).\nيمكنكم التحويل عبر InstaPay على: ${appState.settings.instapayAddress}\nورفع صورة الإيصال على تطبيق العمارة:\n${getPortalUrl()}\nمع خالص الشكر والتقدير — إدارة اتحاد الملاك.`;
     }
 
     function copyReminderForApt(aptNum) {
@@ -2976,7 +2864,7 @@
      * 14. شاشات الساكن (شقتي + تعديل البيانات وكلمة المرور + الدفع عبر InstaPay)
      *************************************************************************/
     function renderResidentHome() {
-      if (!currentUser.aptNumber) return renderResidentLoginPrompt();
+      if (!currentUser.isAuthenticated || !currentUser.aptNumber) return renderResidentLoginPrompt();
       const apt = appState.apartments.find(a => a.number === currentUser.aptNumber);
       if (!apt) return renderResidentLoginPrompt();
       const rec = getAptCurrentMonthRecord(apt);
@@ -3157,7 +3045,7 @@
     }
 
     function renderResidentPayScreen() {
-      if (!currentUser.aptNumber) return renderResidentLoginPrompt();
+      if (!currentUser.isAuthenticated || !currentUser.aptNumber) return renderResidentLoginPrompt();
       const apt = appState.apartments.find(a => a.number === currentUser.aptNumber);
       if (!apt) return renderResidentLoginPrompt();
       const months = getMonthsList();
@@ -3338,7 +3226,7 @@
     }
 
     function openNewMaintenanceModal(selectedCatId = 'beautification') {
-      const defaultApt = currentUser.role === 'resident' && currentUser.aptNumber ? currentUser.aptNumber : 1;
+      const defaultApt = currentUser.aptNumber || 1;
 
       openModal(`
         <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
@@ -4060,20 +3948,58 @@
     }
 
     /*************************************************************************
-     * 18. لوحة التحكم الشاملة والإعدادات (تعديل كافة خصائص التطبيق والتصنيفات)
+     * 18. لوحة التحكم الشاملة والإعدادات (إدارة الأدمن + خصائص العمارة + السحابة)
      *************************************************************************/
     function renderSettingsScreen() {
       const s = appState.settings;
       const cfg = s.cloudSync || DEFAULT_CLOUD_CONFIG;
-      const adminLink = getRoleUrl('admin');
-      const residentLink = getRoleUrl('resident');
       const months = getMonthsList();
       const mntCats = getMaintenanceCategories();
       const expCats = getExpenseCategories();
       const customCats = getCustomCategories();
+      const adminList = getAdminApartmentsList();
 
       return `
         <div class="max-w-3xl mx-auto space-y-6">
+          <div class="bg-white p-6 rounded-3xl border-2 border-indigo-200 shadow-sm space-y-4">
+            <div>
+              <h2 class="text-xl font-extrabold text-slate-900">🛡️ إدارة صلاحيات الأدمن (شقة 4 الأدمن الأساسي)</h2>
+              <p class="text-sm text-slate-600 mt-1">
+                <strong>شقة 4</strong> هي الأدمن الأساسي للتطبيق دائماً. يمكنك جعل أي شقة أخرى أدمن عند الحاجة أو إزالة صلاحية الأدمن عنها.
+              </p>
+            </div>
+
+            <form onsubmit="handleGrantAdminForm(event)" class="flex flex-col sm:flex-row gap-2.5">
+              <input type="number" id="grantAdminAptInput" min="1" max="24" required placeholder="أدخل رقم شقة لمنحها صلاحية الأدمن (1 - 24)..."
+                class="flex-1 px-4 py-3 rounded-xl border border-slate-300 font-bold text-base" />
+              <button type="submit" class="px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-base shrink-0">
+                + جعل الشقة أدمن
+              </button>
+            </form>
+
+            <div class="space-y-2.5 pt-2">
+              <h3 class="text-sm font-extrabold text-slate-700">قائمة الشقق ذات صلاحية الأدمن حالياً:</h3>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                ${adminList.map(num => {
+                  const apt = appState.apartments.find(a => a.number === num);
+                  const isPrimary = num === PRIMARY_ADMIN_APT;
+                  return `
+                    <div class="p-3.5 rounded-2xl ${isPrimary ? 'bg-primary-50/70 border border-primary-200' : 'bg-slate-50 border border-slate-200'} flex items-center justify-between gap-2">
+                      <div>
+                        <p class="font-extrabold text-slate-900">شقة ${num} ${isPrimary ? '<span class="text-xs px-2 py-0.5 rounded-full bg-primary-700 text-white mr-1">أدمن أساسي</span>' : '<span class="text-xs px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 mr-1">أدمن مضاف</span>'}</p>
+                        <p class="text-xs text-slate-600 mt-0.5">${apt ? apt.ownerName : ''}</p>
+                      </div>
+                      ${isPrimary
+                        ? `<span class="text-xs font-bold text-primary-800">ثابت</span>`
+                        : `<button type="button" onclick="revokeAdminFromApartment(${num})" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-extrabold text-xs">✕ إزالة الأدمن</button>`
+                      }
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+
           <div class="bg-white p-6 rounded-3xl border-2 border-primary-200 shadow-sm space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -4277,36 +4203,10 @@
             </div>
           </div>
 
-          <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm space-y-4">
-            <h2 class="text-xl font-extrabold text-slate-900">🔗 لينك الأدمن ولينك الجيران</h2>
-            <div class="space-y-3">
-              <div>
-                <label class="block text-sm font-bold text-slate-700 mb-1">🛡️ لينك الأدمن (تحكم كامل وتعديل):</label>
-                <div class="flex flex-col sm:flex-row gap-2">
-                  <input type="text" readonly value="${adminLink}" dir="ltr" class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm font-mono text-left select-all" />
-                  <div class="flex gap-2">
-                    <button type="button" onclick="copyTextToClipboard('${adminLink}', 'تم نسخ لينك الأدمن 📋')" class="px-4 py-2.5 rounded-xl bg-slate-900 text-white font-bold text-sm shrink-0">نسخ</button>
-                    <button type="button" onclick="switchToAdmin()" class="px-4 py-2.5 rounded-xl bg-primary-600 text-white font-bold text-sm shrink-0">فتح الأدمن</button>
-                  </div>
-                </div>
-              </div>
-              <div>
-                <label class="block text-sm font-bold text-slate-700 mb-1">🏠 لينك الجيران (للمشاركة مع السكان):</label>
-                <div class="flex flex-col sm:flex-row gap-2">
-                  <input type="text" readonly value="${residentLink}" dir="ltr" class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm font-mono text-left select-all" />
-                  <div class="flex gap-2">
-                    <button type="button" onclick="copyTextToClipboard('${residentLink}', 'تم نسخ لينك الجيران 📋')" class="px-4 py-2.5 rounded-xl bg-primary-600 text-white font-bold text-sm shrink-0">نسخ</button>
-                    <button type="button" onclick="openResidentPortalDirect()" class="px-4 py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-sm shrink-0">فتح الجيران</button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
           <div class="bg-white p-6 rounded-3xl border border-rose-200 shadow-sm flex flex-wrap items-center justify-between gap-4">
             <div>
               <h3 class="text-lg font-extrabold text-rose-800">🔄 استعادة البيانات الأصلية</h3>
-              <p class="text-sm text-slate-600">إعادة تعبئة الـ 24 شقة والبيانات الافتراضية في حال الرغبة في البدء من جديد.</p>
+              <p class="text-sm text-slate-600">إعادة تعبئة الـ 24 شقة والبيانات الافتراضية مع تثبيت شقة 4 كأدمن أساسي.</p>
             </div>
             <button type="button" onclick="confirmResetModal()" class="px-5 py-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-300 font-bold text-base">
               إعادة الضبط
@@ -4426,7 +4326,7 @@
         <div class="p-6 text-center space-y-4">
           <div class="text-4xl">⚠️</div>
           <h3 class="text-xl font-extrabold text-slate-900">هل تريد إعادة ضبط التطبيق للوضع الفعلي النظيف؟</h3>
-          <p class="text-base text-slate-600">سيتم ضبط الـ 24 شقة والبيانات المالية على الوضع الفعلي بدون أي بيانات تجريبية.</p>
+          <p class="text-base text-slate-600">سيتم ضبط الـ 24 شقة والبيانات المالية على الوضع الفعلي مع تثبيت شقة 4 كأدمن أساسي.</p>
           <div class="flex items-center justify-center gap-3 pt-2">
             <button onclick="resetDemoData()" class="px-6 py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-base">نعم، أعد الضبط</button>
             <button onclick="closeModal()" class="px-6 py-3 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-base">إلغاء</button>
@@ -4469,10 +4369,14 @@
       try {
         setupRealtimeSyncListeners();
         appState = loadState();
-        const initialRole = readRoleFromEnvironment();
-        const savedApt = initialRole === 'resident' ? readLoggedResidentApt() : null;
-        currentUser = { role: initialRole, aptNumber: savedApt };
-        activeTab = initialRole === 'admin' ? 'dashboard' : 'my_apt';
+        const savedApt = readLoggedResidentApt();
+        if (savedApt) {
+          currentUser = resolveUserFromApartment(savedApt);
+          activeTab = currentUser.role === 'admin' ? 'dashboard' : 'my_apt';
+        } else {
+          currentUser = { role: 'resident', aptNumber: null, isAuthenticated: false };
+          activeTab = 'my_apt';
+        }
         bindInteractiveControls();
         renderApp();
         if (appState && appState.settings && appState.settings.cloudSync && appState.settings.cloudSync.enabled) {
