@@ -3,6 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#059669" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="زهرة العاصمة 319" />
+  <link rel="manifest" href="./manifest.json" />
   <title>إدارة عمارة زهرة العاصمة 319</title>
   <!-- استيراد خط Tajawal العربي الواضح والكبير -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -99,6 +104,12 @@
 
       <!-- أزرار التحكم السريع والإشعارات -->
       <div class="flex items-center gap-2">
+        <!-- زر تثبيت التطبيق PWA -->
+        <button id="pwaInstallBtn" onclick="triggerPwaInstall()" class="hidden px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm sm:text-base flex items-center gap-1.5 transition shadow-sm" title="تثبيت التطبيق على جهازك">
+          <span>📲</span>
+          <span>تثبيت التطبيق</span>
+        </button>
+
         <!-- زر إنشاء قسم/تصنيف جديد للأدمن -->
         <button id="quickAddCatBtn" onclick="openCreateCategoryModal()" class="hidden px-3.5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm sm:text-base flex items-center gap-1.5 transition shadow-sm" title="إنشاء قسم جديد">
           <span>➕</span>
@@ -139,6 +150,97 @@
   </div>
 
   <script>
+    /*************************************************************************
+     * 0. إعداد تطبيق الويب التقدمي (PWA) — تسجيل Service Worker وزر التثبيت
+     *************************************************************************/
+    let deferredPwaPrompt = null;
+
+    function createAppIconDataUrl(size) {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const radius = Math.round(size * 0.22);
+
+        ctx.fillStyle = '#059669';
+        ctx.beginPath();
+        ctx.moveTo(radius, 0);
+        ctx.lineTo(size - radius, 0);
+        ctx.quadraticCurveTo(size, 0, size, radius);
+        ctx.lineTo(size, size - radius);
+        ctx.quadraticCurveTo(size, size, size - radius, size);
+        ctx.lineTo(radius, size);
+        ctx.quadraticCurveTo(0, size, 0, size - radius);
+        ctx.lineTo(0, radius);
+        ctx.quadraticCurveTo(0, 0, radius, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = `bold ${Math.round(size * 0.42)}px sans-serif`;
+        ctx.fillText('🏢', size / 2, size * 0.42);
+
+        ctx.font = `800 ${Math.round(size * 0.16)}px Tajawal, sans-serif`;
+        ctx.fillText('319', size / 2, size * 0.78);
+        return canvas.toDataURL('image/png');
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function initPwaSupport() {
+      const appleIcon = createAppIconDataUrl(180);
+      if (appleIcon) {
+        const link = document.createElement('link');
+        link.rel = 'apple-touch-icon';
+        link.href = appleIcon;
+        document.head.appendChild(link);
+      }
+
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js', { scope: './' }).then((reg) => {
+            if (reg && reg.update) reg.update();
+          }).catch((err) => {
+            console.warn('Service Worker registration note:', err);
+          });
+        });
+      }
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPwaPrompt = e;
+        const installBtn = document.getElementById('pwaInstallBtn');
+        if (installBtn) installBtn.classList.remove('hidden');
+      });
+
+      window.addEventListener('appinstalled', () => {
+        deferredPwaPrompt = null;
+        const installBtn = document.getElementById('pwaInstallBtn');
+        if (installBtn) installBtn.classList.add('hidden');
+        showToast('تم تثبيت التطبيق على جهازك بنجاح 📲✅');
+      });
+    }
+
+    async function triggerPwaInstall() {
+      if (!deferredPwaPrompt) {
+        showToast('افتح قائمة المتصفح (⋮) واختر "تثبيت التطبيق" أو "الإضافة إلى الشاشة الرئيسية"', 'info');
+        return;
+      }
+      deferredPwaPrompt.prompt();
+      const choice = await deferredPwaPrompt.userChoice;
+      if (choice && choice.outcome === 'accepted') {
+        deferredPwaPrompt = null;
+        const installBtn = document.getElementById('pwaInstallBtn');
+        if (installBtn) installBtn.classList.add('hidden');
+      }
+    }
+
+    initPwaSupport();
+
     /*************************************************************************
      * 1. الثوابت وإعدادات المزامنة السحابية والتصنيفات وصلاحيات الأدمن
      *************************************************************************/
@@ -2030,7 +2132,7 @@
                             💬 مشاركة على واتساب
                           </button>
                           ${currentUser.role === 'admin' ? `
-                            <button onclick="deleteSuggestion('${sug.id}')" class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs border border-rose-200">
+                            <button onclick="deleteSuggestion('${sug.id}')" class="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs border border-rose-200">
                               حذف
                             </button>
                           ` : ''}
