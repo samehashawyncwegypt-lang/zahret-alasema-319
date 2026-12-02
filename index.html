@@ -142,6 +142,7 @@
      *************************************************************************/
     const STORAGE_KEY = 'zahret_alasema_319_state_v1';
     const SESSION_ROLE_KEY = 'zahret_alasema_319_role';
+    const RESIDENT_APT_STORAGE_KEY = 'zahret_alasema_319_logged_apt';
     const syncChannel = (typeof BroadcastChannel !== 'undefined')
       ? new BroadcastChannel('zahret_alasema_319_sync')
       : null;
@@ -335,7 +336,7 @@
     }
 
     /*************************************************************************
-     * 4. إدارة الحالة (State Management) والحفظ والمزامنة الفورية والسحابية
+     * 4. إدارة الحالة (State Management) وحفظ جلسة الساكن والمزامنة
      *************************************************************************/
     let appState = null;
     let currentUser = {
@@ -356,6 +357,38 @@
       if (clean === 'admin' || clean === 'role=admin') return 'admin';
       if (clean === 'resident' || clean === 'role=resident' || clean === 'neighbors') return 'resident';
       return null;
+    }
+
+    function saveLoggedResidentApt(aptNum) {
+      const parsed = parseInt(aptNum, 10);
+      if (!parsed || parsed < 1 || parsed > 24) return;
+      try {
+        localStorage.setItem(RESIDENT_APT_STORAGE_KEY, String(parsed));
+      } catch (e) {}
+      try {
+        sessionStorage.setItem(RESIDENT_APT_STORAGE_KEY, String(parsed));
+      } catch (e) {}
+    }
+
+    function readLoggedResidentApt() {
+      try {
+        const fromLocal = parseInt(localStorage.getItem(RESIDENT_APT_STORAGE_KEY), 10);
+        if (fromLocal >= 1 && fromLocal <= 24) return fromLocal;
+      } catch (e) {}
+      try {
+        const fromSession = parseInt(sessionStorage.getItem(RESIDENT_APT_STORAGE_KEY), 10);
+        if (fromSession >= 1 && fromSession <= 24) return fromSession;
+      } catch (e) {}
+      return null;
+    }
+
+    function clearLoggedResidentApt() {
+      try {
+        localStorage.removeItem(RESIDENT_APT_STORAGE_KEY);
+      } catch (e) {}
+      try {
+        sessionStorage.removeItem(RESIDENT_APT_STORAGE_KEY);
+      } catch (e) {}
     }
 
     function readRoleFromEnvironment() {
@@ -384,6 +417,10 @@
         const fromSession = normalizeRoleValue(sessionStorage.getItem(SESSION_ROLE_KEY));
         if (fromSession) return fromSession;
       } catch (e) {}
+
+      if (readLoggedResidentApt() !== null) {
+        return 'resident';
+      }
 
       return 'admin';
     }
@@ -430,6 +467,7 @@
     }
 
     function logoutResidentSession() {
+      clearLoggedResidentApt();
       currentUser = { role: 'resident', aptNumber: null };
       activeTab = 'my_apt';
       persistRoleSafely('resident');
@@ -660,6 +698,14 @@
       }
 
       window.addEventListener('storage', (event) => {
+        if (event.key === RESIDENT_APT_STORAGE_KEY && currentUser && currentUser.role === 'resident') {
+          const savedApt = readLoggedResidentApt();
+          if (savedApt !== currentUser.aptNumber) {
+            currentUser.aptNumber = savedApt;
+            renderApp();
+          }
+          return;
+        }
         if (event.key !== STORAGE_KEY || !event.newValue) return;
         try {
           const parsed = JSON.parse(event.newValue);
@@ -683,6 +729,7 @@
             currentUser.aptNumber = null;
             activeTab = 'dashboard';
           } else {
+            currentUser.aptNumber = readLoggedResidentApt();
             activeTab = 'my_apt';
           }
           renderApp();
@@ -726,8 +773,10 @@
       if (overlay) overlay.classList.add('hidden');
       try {
         appState = loadState();
-        currentUser = { role: readRoleFromEnvironment(), aptNumber: null };
-        activeTab = currentUser.role === 'admin' ? 'dashboard' : 'my_apt';
+        const role = readRoleFromEnvironment();
+        const savedApt = role === 'resident' ? readLoggedResidentApt() : null;
+        currentUser = { role, aptNumber: savedApt };
+        activeTab = role === 'admin' ? 'dashboard' : 'my_apt';
         closeModal();
         renderApp();
         showToast('تمت إعادة تشغيل التطبيق بنجاح 🔄');
@@ -761,12 +810,13 @@
     }
 
     function openResidentPortalDirect() {
-      currentUser = { role: 'resident', aptNumber: null };
+      const savedApt = readLoggedResidentApt();
+      currentUser = { role: 'resident', aptNumber: savedApt };
       activeTab = 'my_apt';
       persistRoleSafely('resident');
       closeModal();
       renderApp();
-      showToast('تم فتح بوابة الجيران (وضع الساكن) بنجاح 🏠');
+      showToast(savedApt ? `أهلاً بك مجدداً يا ساكن شقة ${savedApt} 🏠` : 'تم فتح بوابة الجيران (وضع الساكن) بنجاح 🏠');
     }
 
     function openLinkInNewTabOrSwitch(role) {
@@ -1143,7 +1193,9 @@
                   <h3 class="text-lg font-extrabold text-emerald-950">
                     ${loggedApt ? `مسجل الدخول حالياً: شقة ${loggedApt.number} (${loggedApt.ownerName})` : 'بوابة السكان فقط'}
                   </h3>
-                  <p class="text-sm text-emerald-800">هذا الرابط مخصص لدخول السكان برقم الشقة وكلمة المرور فقط.</p>
+                  <p class="text-sm text-emerald-800">
+                    ${loggedApt ? 'جلسة دخول شقتك محفوظة تلقائياً حتى بعد عمل ريفريش للصفحة.' : 'هذا الرابط مخصص لدخول السكان برقم الشقة وكلمة المرور فقط.'}
+                  </p>
                 </div>
                 ${loggedApt ? `
                   <button type="button" onclick="logoutResidentSession()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-sm">
@@ -1520,6 +1572,7 @@
         showToast('رمز PIN الخاص بالأدمن غير صحيح', 'error');
         return;
       }
+      clearLoggedResidentApt();
       currentUser = { role: 'admin', aptNumber: null };
       activeTab = 'dashboard';
       persistRoleSafely('admin');
@@ -1565,6 +1618,7 @@
         }
       }
 
+      saveLoggedResidentApt(num);
       currentUser = { role: 'resident', aptNumber: num };
       activeTab = 'my_apt';
       persistRoleSafely('resident');
@@ -1579,7 +1633,7 @@
           <div class="text-center space-y-2">
             <div class="w-16 h-16 mx-auto rounded-2xl bg-primary-100 text-primary-700 flex items-center justify-center text-3xl">🏠</div>
             <h2 class="text-2xl font-extrabold text-slate-900">تسجيل دخول سكان زهرة العاصمة 319</h2>
-            <p class="text-base text-slate-600">أدخل رقم شقتك (1 إلى 24) وكلمة المرور — وفي أول دخول يمكنك إنشاء باسوورد جديدة لشقتك.</p>
+            <p class="text-base text-slate-600">أدخل رقم شقتك (1 إلى 24) وكلمة المرور — وسيظل حسابك مفتوحاً حتى بعد عمل ريفريش للصفحة.</p>
           </div>
 
           <div id="residentAuthStatusBanner" class="p-3.5 rounded-2xl bg-slate-100 border border-slate-200 text-sm font-bold text-slate-700">
@@ -1731,8 +1785,8 @@
         roleBtnText.textContent = 'أدمن / مشاركة';
       } else if (currentUser.aptNumber) {
         const apt = appState.apartments.find(a => a.number === currentUser.aptNumber);
-        roleSub.textContent = `شقة ${apt.number} • ${apt.ownerName}`;
-        roleBtnText.textContent = `شقة ${apt.number}`;
+        roleSub.textContent = apt ? `شقة ${apt.number} • ${apt.ownerName}` : `شقة ${currentUser.aptNumber}`;
+        roleBtnText.textContent = `شقة ${currentUser.aptNumber}`;
       } else {
         roleSub.textContent = `بوابة السكان • ${appState.settings.currentMonth}`;
         roleBtnText.textContent = 'دخول ساكن';
@@ -2924,6 +2978,7 @@
     function renderResidentHome() {
       if (!currentUser.aptNumber) return renderResidentLoginPrompt();
       const apt = appState.apartments.find(a => a.number === currentUser.aptNumber);
+      if (!apt) return renderResidentLoginPrompt();
       const rec = getAptCurrentMonthRecord(apt);
       const myReceipts = appState.receipts.filter(r => r.aptNumber === apt.number);
       const allPhones = Array.from(new Set([apt.phone, ...(apt.altPhones || [])].filter(Boolean)));
@@ -2938,6 +2993,7 @@
                   <button onclick="pullStateFromCloud(true)" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">🔄 تحديث البيانات</button>
                   <button onclick="openResidentProfileEditModal(${apt.number})" class="px-3.5 py-1.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white font-bold text-sm">✏️ تعديل بياناتي وكلمة المرور</button>
                   <button onclick="sendApartmentPasswordViaWhatsApp(${apt.number})" class="px-3.5 py-1.5 rounded-xl bg-green-600 hover:bg-green-700 text-white font-bold text-sm">💬 إرسال بياناتي على واتساب</button>
+                  <button onclick="logoutResidentSession()" class="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-sm">تسجيل خروج</button>
                 </div>
                 <h2 class="text-2xl font-extrabold text-slate-900 mt-3">${apt.ownerName}</h2>
                 <p class="text-base text-slate-600 mt-1">📱 ${allPhones.length ? allPhones.join(' / ') : 'غير مسجل'} • ${apt.occupancyType} (${apt.residentsCount} أفراد)</p>
@@ -3103,6 +3159,7 @@
     function renderResidentPayScreen() {
       if (!currentUser.aptNumber) return renderResidentLoginPrompt();
       const apt = appState.apartments.find(a => a.number === currentUser.aptNumber);
+      if (!apt) return renderResidentLoginPrompt();
       const months = getMonthsList();
       return `
         <div class="max-w-2xl mx-auto space-y-6">
@@ -3281,7 +3338,7 @@
     }
 
     function openNewMaintenanceModal(selectedCatId = 'beautification') {
-      const defaultApt = currentUser.role === 'resident' ? currentUser.aptNumber : 1;
+      const defaultApt = currentUser.role === 'resident' && currentUser.aptNumber ? currentUser.aptNumber : 1;
 
       openModal(`
         <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
@@ -3308,8 +3365,8 @@
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block font-bold text-slate-800 mb-1">2. رقم الشقة</label>
-              <input type="number" id="mntAptNum" min="1" max="24" required value="${defaultApt}" ${currentUser.role === 'resident' ? 'readonly' : ''}
-                class="w-full px-4 py-3 rounded-xl border border-slate-300 font-bold text-base ${currentUser.role === 'resident' ? 'bg-slate-100' : ''}" />
+              <input type="number" id="mntAptNum" min="1" max="24" required value="${defaultApt}" ${currentUser.role === 'resident' && currentUser.aptNumber ? 'readonly' : ''}
+                class="w-full px-4 py-3 rounded-xl border border-slate-300 font-bold text-base ${currentUser.role === 'resident' && currentUser.aptNumber ? 'bg-slate-100' : ''}" />
             </div>
             <div>
               <label class="block font-bold text-slate-800 mb-1">صورة للمشكلة (اختياري)</label>
@@ -4413,7 +4470,8 @@
         setupRealtimeSyncListeners();
         appState = loadState();
         const initialRole = readRoleFromEnvironment();
-        currentUser = { role: initialRole, aptNumber: null };
+        const savedApt = initialRole === 'resident' ? readLoggedResidentApt() : null;
+        currentUser = { role: initialRole, aptNumber: savedApt };
         activeTab = initialRole === 'admin' ? 'dashboard' : 'my_apt';
         bindInteractiveControls();
         renderApp();
