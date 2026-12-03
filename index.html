@@ -104,10 +104,16 @@
 
       <!-- أزرار التحكم السريع والإشعارات -->
       <div class="flex items-center gap-2">
+        <!-- مؤشر حالة المزامنة السحابية -->
+        <button id="cloudSyncStatusBtn" onclick="manualCloudSyncNow()" class="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition" title="حالة المزامنة السحابية — اضغط للمزامنة الفورية">
+          <span id="cloudSyncDot" class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+          <span id="cloudSyncLabel" class="hidden md:inline">متزامن</span>
+        </button>
+
         <!-- زر تثبيت التطبيق PWA -->
-        <button id="pwaInstallBtn" onclick="triggerPwaInstall()" class="hidden px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm sm:text-base flex items-center gap-1.5 transition shadow-sm" title="تثبيت التطبيق على جهازك">
+        <button id="pwaInstallBtn" onclick="triggerPwaInstall()" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm sm:text-base flex items-center gap-1.5 transition shadow-sm" title="تثبيت التطبيق على جهازك">
           <span>📲</span>
-          <span>تثبيت التطبيق</span>
+          <span>تثبيت</span>
         </button>
 
         <!-- زر إنشاء قسم/تصنيف جديد للأدمن -->
@@ -199,8 +205,47 @@
         installBtn.classList.add('hidden');
         return;
       }
-      if (deferredPwaPrompt) {
-        installBtn.classList.remove('hidden');
+      installBtn.classList.remove('hidden');
+    }
+
+    function injectDynamicPngManifest() {
+      try {
+        const icon192 = createAppIconDataUrl(192);
+        const icon512 = createAppIconDataUrl(512);
+        if (!icon192 || !icon512) return;
+
+        const baseUrl = window.location.href.split('#')[0].split('?')[0];
+        const manifestObj = {
+          id: baseUrl,
+          name: 'إدارة عمارة زهرة العاصمة 319',
+          short_name: 'زهرة العاصمة 319',
+          description: 'تطبيق إدارة شقق واشتراكات وصيانة عمارة زهرة العاصمة 319',
+          lang: 'ar',
+          dir: 'rtl',
+          start_url: baseUrl,
+          scope: './',
+          display: 'standalone',
+          orientation: 'portrait',
+          background_color: '#f8fafc',
+          theme_color: '#059669',
+          icons: [
+            { src: icon192, sizes: '192x192', type: 'image/png', purpose: 'any' },
+            { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'any' },
+            { src: icon512, sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+          ]
+        };
+
+        const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+        const manifestUrl = URL.createObjectURL(blob);
+        let linkEl = document.querySelector('link[rel="manifest"]');
+        if (!linkEl) {
+          linkEl = document.createElement('link');
+          linkEl.rel = 'manifest';
+          document.head.appendChild(linkEl);
+        }
+        linkEl.href = manifestUrl;
+      } catch (e) {
+        console.warn('Dynamic manifest skipped:', e);
       }
     }
 
@@ -213,13 +258,15 @@
         document.head.appendChild(link);
       }
 
+      injectDynamicPngManifest();
+      syncInstallBtnVisibility();
+
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', async () => {
           try {
             const swUrl = new URL('./sw.js', window.location.href);
             const checkRes = await fetch(swUrl.toString(), { cache: 'no-store' });
             if (!checkRes.ok) {
-              // إذا لم يكن sw.js متوفراً بعد على السيرفر، لا نرمي خطأ يوقف واجهة التطبيق
               return;
             }
             const reg = await navigator.serviceWorker.register('./sw.js', { scope: './' });
@@ -247,21 +294,50 @@
     }
 
     async function triggerPwaInstall() {
-      if (!deferredPwaPrompt) {
-        showToast('افتح قائمة المتصفح (⋮) واختر "تثبيت التطبيق" أو "الإضافة إلى الشاشة الرئيسية"', 'info');
-        return;
+      if (deferredPwaPrompt) {
+        try {
+          deferredPwaPrompt.prompt();
+          const choice = await deferredPwaPrompt.userChoice;
+          if (choice && choice.outcome === 'accepted') {
+            deferredPwaPrompt = null;
+            const installBtn = document.getElementById('pwaInstallBtn');
+            if (installBtn) installBtn.classList.add('hidden');
+            return;
+          }
+        } catch (e) {}
       }
-      try {
-        deferredPwaPrompt.prompt();
-        const choice = await deferredPwaPrompt.userChoice;
-        if (choice && choice.outcome === 'accepted') {
-          deferredPwaPrompt = null;
-          const installBtn = document.getElementById('pwaInstallBtn');
-          if (installBtn) installBtn.classList.add('hidden');
-        }
-      } catch (e) {
-        showToast('افتح قائمة المتصفح (⋮) واختر "تثبيت التطبيق"', 'info');
-      }
+
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+      openModal(`
+        <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+          <h2 class="text-xl font-extrabold text-slate-900">📲 تثبيت التطبيق على جهازك</h2>
+          <button onclick="closeModal()" class="w-10 h-10 rounded-xl bg-slate-200 font-bold">✕</button>
+        </div>
+        <div class="p-5 space-y-4 text-right">
+          ${isIOS ? `
+            <div class="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 space-y-2">
+              <h3 class="font-extrabold text-indigo-950">خطوات التثبيت على هواتف iPhone / iPad (متصفح Safari):</h3>
+              <ol class="list-decimal list-inside space-y-1.5 text-sm font-bold text-slate-800">
+                <li>اضغط على زر <strong>المشاركة (Share ⬆️)</strong> في شريط متصفح Safari بالأسفل.</li>
+                <li>مرر للأسفل واختر <strong>«إضافة إلى الصفحة الرئيسية» (Add to Home Screen)</strong>.</li>
+                <li>اضغط <strong>«إضافة» (Add)</strong> في الأعلى، وسيظهر التطبيق وسط تطبيقاتك.</li>
+              </ol>
+            </div>
+          ` : `
+            <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2">
+              <h3 class="font-extrabold text-emerald-950">خطوات التثبيت على هواتف Android أو الكمبيوتر (Chrome / Edge):</h3>
+              <ol class="list-decimal list-inside space-y-1.5 text-sm font-bold text-slate-800">
+                <li>افتح الرابط في متصفح <strong>Google Chrome</strong> (وليس متصفح واتساب الداخلي).</li>
+                <li>اضغط على قائمة المتصفح <strong>(⋮)</strong> في الأعلى.</li>
+                <li>اختر <strong>«تثبيت التطبيق» (Install app)</strong> أو <strong>«الإضافة إلى الشاشة الرئيسية»</strong>.</li>
+              </ol>
+            </div>
+          `}
+          <button type="button" onclick="closeModal()" class="w-full py-3 rounded-xl bg-primary-600 hover:bg-primary-700 text-white font-extrabold text-base">
+            فهمت، إغلاق
+          </button>
+        </div>
+      `, 'max-w-md');
     }
 
     initPwaSupport();
@@ -545,48 +621,90 @@
     const APTS_PER_PAGE = 8;
     let isApplyingRemoteSync = false;
     let cloudSyncTimer = null;
+    let cloudPollInterval = null;
+    let isCloudSyncInFlight = false;
+    const PENDING_CLOUD_PUSH_KEY = 'zahret_alasema_319_pending_push';
+    const LAST_SYNC_TS_KEY = 'zahret_alasema_319_last_sync_ts';
 
-    function saveLoggedResidentApt(aptNum) {
-      const parsed = parseInt(aptNum, 10);
-      if (!parsed || parsed < 1 || parsed > 24) return;
+    function loadState() {
       try {
-        localStorage.setItem(RESIDENT_APT_STORAGE_KEY, String(parsed));
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.apartments) && parsed.apartments.length === 24) {
+            if (parsed.directoryVersion !== '2026-12-02-real-live-v2') {
+              const fresh = createInitialData();
+              if (parsed.settings && parsed.settings.cloudSync) {
+                fresh.settings.cloudSync = Object.assign({}, DEFAULT_CLOUD_CONFIG, parsed.settings.cloudSync);
+              }
+              if (parsed.settings && parsed.settings.instapayAddress) {
+                fresh.settings.instapayAddress = parsed.settings.instapayAddress;
+              }
+              if (parsed.settings && parsed.settings.adminPin) {
+                fresh.settings.adminPin = parsed.settings.adminPin;
+              }
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+              return fresh;
+            }
+            if (!parsed.settings) parsed.settings = createInitialData().settings;
+            if (!parsed.settings.cloudSync) {
+              parsed.settings.cloudSync = Object.assign({}, DEFAULT_CLOUD_CONFIG);
+            }
+            if (!Array.isArray(parsed.adminApartments) || !parsed.adminApartments.includes(PRIMARY_ADMIN_APT)) {
+              parsed.adminApartments = [PRIMARY_ADMIN_APT, ...(parsed.adminApartments || [])];
+            }
+            return parsed;
+          }
+        }
+      } catch (e) {
+        console.warn('Error loading state from localStorage:', e);
+      }
+      const initial = createInitialData();
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
       } catch (e) {}
+      return initial;
+    }
+
+    function broadcastStateChange(stateObj) {
+      if (!syncChannel || isApplyingRemoteSync) return;
       try {
-        sessionStorage.setItem(RESIDENT_APT_STORAGE_KEY, String(parsed));
+        syncChannel.postMessage({ type: 'STATE_UPDATED', payload: stateObj });
       } catch (e) {}
     }
 
     function readLoggedResidentApt() {
       try {
-        const fromLocal = parseInt(localStorage.getItem(RESIDENT_APT_STORAGE_KEY), 10);
-        if (fromLocal >= 1 && fromLocal <= 24) return fromLocal;
-      } catch (e) {}
-      try {
-        const fromSession = parseInt(sessionStorage.getItem(RESIDENT_APT_STORAGE_KEY), 10);
-        if (fromSession >= 1 && fromSession <= 24) return fromSession;
+        const val = localStorage.getItem(RESIDENT_APT_STORAGE_KEY);
+        const num = parseInt(val, 10);
+        if (num >= 1 && num <= 24) return num;
       } catch (e) {}
       return null;
+    }
+
+    function saveLoggedResidentApt(aptNum) {
+      const num = parseInt(aptNum, 10);
+      if (num >= 1 && num <= 24) {
+        try {
+          localStorage.setItem(RESIDENT_APT_STORAGE_KEY, String(num));
+        } catch (e) {}
+      }
     }
 
     function clearLoggedResidentApt() {
       try {
         localStorage.removeItem(RESIDENT_APT_STORAGE_KEY);
       } catch (e) {}
-      try {
-        sessionStorage.removeItem(RESIDENT_APT_STORAGE_KEY);
-      } catch (e) {}
     }
 
     function resolveUserFromApartment(aptNum) {
-      const parsed = parseInt(aptNum, 10);
-      if (!parsed || parsed < 1 || parsed > 24) {
+      const num = parseInt(aptNum, 10);
+      if (!num || num < 1 || num > 24) {
         return { role: 'resident', aptNumber: null, isAuthenticated: false };
       }
-      const hasAdminRole = isApartmentAdmin(parsed);
       return {
-        role: hasAdminRole ? 'admin' : 'resident',
-        aptNumber: parsed,
+        role: isApartmentAdmin(num) ? 'admin' : 'resident',
+        aptNumber: num,
         isAuthenticated: true
       };
     }
@@ -597,68 +715,49 @@
       activeTab = 'my_apt';
       closeModal();
       renderApp();
-      showToast('تم تسجيل الخروج والعودة لصفحة تسجيل الدخول 👋', 'info');
+      showToast('تم تسجيل الخروج بنجاح 👋', 'info');
     }
 
-    function loadState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          const defaults = createInitialData();
-          parsed.settings = Object.assign({}, defaults.settings, parsed.settings || {});
-          if (!parsed.settings.buildingLogo) parsed.settings.buildingLogo = '🏢';
-          const savedCloud = (parsed.settings && parsed.settings.cloudSync) || {};
-          parsed.settings.cloudSync = Object.assign({}, DEFAULT_CLOUD_CONFIG, savedCloud);
-          if (!parsed.settings.cloudSync.restUrl) {
-            parsed.settings.cloudSync.enabled = DEFAULT_CLOUD_CONFIG.enabled;
-            parsed.settings.cloudSync.restUrl = DEFAULT_CLOUD_CONFIG.restUrl;
-            parsed.settings.cloudSync.restApiKey = DEFAULT_CLOUD_CONFIG.restApiKey;
-          }
-          if (!parsed.settings.adminPin) parsed.settings.adminPin = '1234';
-          if (Number(parsed.settings.monthlyFee) === 500) parsed.settings.monthlyFee = 100;
-          if (!parsed.settings.residentFee) parsed.settings.residentFee = Number(parsed.settings.monthlyFee) || 100;
-          if (!parsed.settings.nonResidentFee) parsed.settings.nonResidentFee = 50;
-          if (!Array.isArray(parsed.monthsList) || !parsed.monthsList.length) parsed.monthsList = [...DEFAULT_MONTHS_LIST];
-          if (!Array.isArray(parsed.maintenanceCategories) || !parsed.maintenanceCategories.length) parsed.maintenanceCategories = DEFAULT_MAINTENANCE_CATEGORIES.map(c => Object.assign({}, c));
-          if (!Array.isArray(parsed.expenseCategories) || !parsed.expenseCategories.length) parsed.expenseCategories = [...DEFAULT_EXPENSE_CATEGORIES];
-          if (!Array.isArray(parsed.customCategories)) parsed.customCategories = [];
-          if (!Array.isArray(parsed.adminApartments) || !parsed.adminApartments.length) {
-            parsed.adminApartments = [PRIMARY_ADMIN_APT];
-          } else if (!parsed.adminApartments.includes(PRIMARY_ADMIN_APT)) {
-            parsed.adminApartments.unshift(PRIMARY_ADMIN_APT);
-          }
-          if (!Array.isArray(parsed.suggestionsPolls)) parsed.suggestionsPolls = [];
-          if (!parsed.financialAdjustments) parsed.financialAdjustments = { collectedOffset: 0, expensesOffset: 0 };
-          if (parsed.directoryVersion !== '2026-12-02-real-live-v2' && Array.isArray(parsed.apartments)) {
-            const cleanFresh = createInitialData();
-            cleanFresh.settings.cloudSync = parsed.settings.cloudSync;
-            cleanFresh.settings.instapayAddress = (parsed.settings && parsed.settings.instapayAddress) || cleanFresh.settings.instapayAddress;
-            cleanFresh.settings.adminPin = (parsed.settings && parsed.settings.adminPin) || '1234';
-            saveState(cleanFresh, { skipBroadcast: true, skipCloud: false });
-            return cleanFresh;
-          }
-          return parsed;
-        }
-      } catch (e) {
-        console.error('Error loading state:', e);
+    function updateCloudSyncIndicator(status, labelText) {
+      const btn = document.getElementById('cloudSyncStatusBtn');
+      const dot = document.getElementById('cloudSyncDot');
+      const lbl = document.getElementById('cloudSyncLabel');
+      if (!btn || !dot || !lbl) return;
+
+      lbl.textContent = labelText;
+      if (status === 'syncing') {
+        btn.className = 'px-3 py-2 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition';
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping';
+      } else if (status === 'error') {
+        btn.className = 'px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition';
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-600';
+      } else {
+        btn.className = 'px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs sm:text-sm flex items-center gap-1.5 transition';
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
       }
-      const initial = createInitialData();
-      saveState(initial, { skipBroadcast: true, skipCloud: false });
-      return initial;
     }
 
-    function broadcastStateChange(stateObj) {
-      if (isApplyingRemoteSync) return;
+    function hasPendingCloudPush() {
       try {
-        if (syncChannel) {
-          syncChannel.postMessage({
-            type: 'STATE_UPDATED',
-            timestamp: Date.now(),
-            payload: stateObj
-          });
-        }
+        return localStorage.getItem(PENDING_CLOUD_PUSH_KEY) === '1';
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function setPendingCloudPush(flag) {
+      try {
+        if (flag) localStorage.setItem(PENDING_CLOUD_PUSH_KEY, '1');
+        else localStorage.removeItem(PENDING_CLOUD_PUSH_KEY);
       } catch (e) {}
+    }
+
+    async function manualCloudSyncNow() {
+      if (hasPendingCloudPush()) {
+        await pushStateToCloud(appState, true);
+      } else {
+        await pullStateFromCloud(true);
+      }
     }
 
     function scheduleCloudPush(stateObj) {
@@ -666,17 +765,59 @@
       const cfg = stateObj && stateObj.settings && stateObj.settings.cloudSync;
       if (!cfg || !cfg.enabled) return;
 
+      stateObj._lastUpdatedAt = Date.now();
+      setPendingCloudPush(true);
+      updateCloudSyncIndicator('syncing', 'جاري الحفظ...');
+
       clearTimeout(cloudSyncTimer);
       cloudSyncTimer = setTimeout(() => {
         pushStateToCloud(stateObj, false);
-      }, 450);
+      }, 250);
+    }
+
+    function prepareCompactStateForCloud(stateObj) {
+      const cloned = JSON.parse(JSON.stringify(stateObj));
+      let serialized = JSON.stringify(cloned);
+      if (serialized.length <= 92000) return cloned;
+
+      if (Array.isArray(cloned.receipts)) {
+        cloned.receipts.forEach((r, idx) => {
+          if (idx > 4 && r.image) r.image = '';
+        });
+      }
+      serialized = JSON.stringify(cloned);
+      if (serialized.length <= 92000) return cloned;
+
+      if (Array.isArray(cloned.expenses)) {
+        cloned.expenses.forEach((ex, idx) => {
+          if (idx > 4 && ex.image) ex.image = '';
+        });
+      }
+      if (Array.isArray(cloned.maintenance)) {
+        cloned.maintenance.forEach((m, idx) => {
+          if (idx > 4 && m.image) m.image = '';
+        });
+      }
+      return cloned;
     }
 
     async function pushStateToCloud(stateObj = appState, notifyUser = false) {
       const cfg = stateObj && stateObj.settings && stateObj.settings.cloudSync;
       if (!cfg || !cfg.enabled) return;
+      if (navigator.onLine === false) {
+        setPendingCloudPush(true);
+        updateCloudSyncIndicator('error', 'غير متصل');
+        if (notifyUser) showToast('لا يوجد اتصال بالإنترنت — سيتم الرفع فور عودة الشبكة', 'error');
+        return;
+      }
+
+      isCloudSyncInFlight = true;
+      updateCloudSyncIndicator('syncing', 'مزامنة...');
 
       try {
+        stateObj._lastUpdatedAt = Date.now();
+        const payloadToUpload = prepareCompactStateForCloud(stateObj);
+
         if (cfg.provider === 'supabase' && cfg.supabaseUrl && cfg.supabaseKey) {
           const table = (cfg.supabaseTable || 'building_319_state').trim();
           const id = (cfg.recordId || 'main_state').trim();
@@ -691,7 +832,7 @@
           let res = await fetch(endpoint, {
             method: 'PATCH',
             headers,
-            body: JSON.stringify({ state_json: stateObj, updated_at: new Date().toISOString() })
+            body: JSON.stringify({ state_json: payloadToUpload, updated_at: new Date().toISOString() })
           });
 
           if (!res.ok) {
@@ -699,11 +840,14 @@
             res = await fetch(insertUrl, {
               method: 'POST',
               headers: Object.assign({}, headers, { 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
-              body: JSON.stringify({ id, state_json: stateObj, updated_at: new Date().toISOString() })
+              body: JSON.stringify({ id, state_json: payloadToUpload, updated_at: new Date().toISOString() })
             });
           }
 
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          setPendingCloudPush(false);
+          try { localStorage.setItem(LAST_SYNC_TS_KEY, String(stateObj._lastUpdatedAt)); } catch (e) {}
+          updateCloudSyncIndicator('ok', 'متزامن');
           if (notifyUser) showToast('تم رفع البيانات ومزامنتها مع السحابة بنجاح ☁️');
         } else if (cfg.restUrl) {
           const headers = { 'Content-Type': 'application/json' };
@@ -715,20 +859,41 @@
           const res = await fetch(cfg.restUrl.trim(), {
             method: 'PUT',
             headers,
-            body: JSON.stringify(stateObj)
+            body: JSON.stringify(payloadToUpload)
           });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          setPendingCloudPush(false);
+          try { localStorage.setItem(LAST_SYNC_TS_KEY, String(stateObj._lastUpdatedAt)); } catch (e) {}
+          updateCloudSyncIndicator('ok', 'متزامن');
           if (notifyUser) showToast('تمت مزامنة البيانات مع السحابة بنجاح ☁️');
         }
       } catch (err) {
         console.error('Cloud push failed:', err);
+        setPendingCloudPush(true);
+        updateCloudSyncIndicator('error', 'فشل الرفع');
         if (notifyUser) showToast(`تعذرت المزامنة السحابية: ${err.message}`, 'error');
+      } finally {
+        isCloudSyncInFlight = false;
       }
     }
 
     async function pullStateFromCloud(notifyUser = false) {
       const cfg = appState && appState.settings && appState.settings.cloudSync;
       if (!cfg || !cfg.enabled) return;
+      if (isCloudSyncInFlight) return;
+
+      if (hasPendingCloudPush()) {
+        await pushStateToCloud(appState, notifyUser);
+        return;
+      }
+
+      if (navigator.onLine === false) {
+        updateCloudSyncIndicator('error', 'غير متصل');
+        return;
+      }
+
+      isCloudSyncInFlight = true;
+      if (notifyUser) updateCloudSyncIndicator('syncing', 'جاري التحديث...');
 
       try {
         let remoteState = null;
@@ -740,7 +905,8 @@
             headers: {
               'apikey': cfg.supabaseKey.trim(),
               'Authorization': `Bearer ${cfg.supabaseKey.trim()}`
-            }
+            },
+            cache: 'no-store'
           });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const rows = await res.json();
@@ -754,13 +920,27 @@
             headers['X-Master-Key'] = key;
             headers['X-Access-Key'] = key;
           }
-          const res = await fetch(cfg.restUrl.trim(), { headers, cache: 'no-store' });
+          const baseRest = cfg.restUrl.trim();
+          const latestUrl = baseRest.includes('jsonbin.io/v3/b/') && !baseRest.endsWith('/latest')
+            ? `${baseRest.replace(/\/+$/, '')}/latest`
+            : baseRest;
+          const sep = latestUrl.includes('?') ? '&' : '?';
+          const res = await fetch(`${latestUrl}${sep}_t=${Date.now()}`, { headers, cache: 'no-store' });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
           remoteState = data && data.record && data.record.apartments ? data.record : data;
         }
 
         if (remoteState && Array.isArray(remoteState.apartments)) {
+          const localTs = Number(appState._lastUpdatedAt || 0);
+          const remoteTs = Number(remoteState._lastUpdatedAt || 0);
+
+          if (!notifyUser && remoteTs > 0 && remoteTs === localTs) {
+            updateCloudSyncIndicator('ok', 'متزامن');
+            isCloudSyncInFlight = false;
+            return;
+          }
+
           isApplyingRemoteSync = true;
           remoteState.settings = Object.assign({}, remoteState.settings || {}, { cloudSync: cfg });
           if (!Array.isArray(remoteState.adminApartments) || !remoteState.adminApartments.includes(PRIMARY_ADMIN_APT)) {
@@ -774,6 +954,7 @@
             appState = cleanFresh;
             localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
             isApplyingRemoteSync = false;
+            isCloudSyncInFlight = false;
             renderApp();
             pushStateToCloud(appState, false);
             return;
@@ -781,18 +962,27 @@
           appState = remoteState;
           localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
           isApplyingRemoteSync = false;
+          updateCloudSyncIndicator('ok', 'متزامن');
           if (currentUser && currentUser.isAuthenticated && currentUser.aptNumber) {
             currentUser = resolveUserFromApartment(currentUser.aptNumber);
           }
-          renderApp();
+          const activeTag = document.activeElement && document.activeElement.tagName;
+          const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+          if (!isTyping || notifyUser) {
+            renderApp();
+          }
           if (notifyUser) showToast('تم تحديث البيانات من السحابة بنجاح ☁️');
-        } else if (notifyUser) {
-          showToast('تم الاتصال بالسحابة بنجاح (سيتم رفع البيانات عند أول حفظ) ☁️', 'info');
+        } else {
+          updateCloudSyncIndicator('ok', 'متزامن');
+          if (notifyUser) showToast('تم الاتصال بالسحابة بنجاح ☁️', 'info');
         }
       } catch (err) {
         isApplyingRemoteSync = false;
         console.error('Cloud pull failed:', err);
+        updateCloudSyncIndicator('error', 'خطأ مزامنة');
         if (notifyUser) showToast(`تعذر جلب البيانات من السحابة: ${err.message}`, 'error');
+      } finally {
+        isCloudSyncInFlight = false;
       }
     }
 
@@ -870,14 +1060,41 @@
 
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible' && appState && appState.settings && appState.settings.cloudSync && appState.settings.cloudSync.enabled) {
+          if (hasPendingCloudPush()) {
+            pushStateToCloud(appState, false);
+          } else {
+            pullStateFromCloud(false);
+          }
+        }
+      });
+
+      window.addEventListener('online', () => {
+        updateCloudSyncIndicator('syncing', 'عادت الشبكة...');
+        if (hasPendingCloudPush()) {
+          pushStateToCloud(appState, false);
+        } else {
           pullStateFromCloud(false);
         }
       });
+
+      window.addEventListener('offline', () => {
+        updateCloudSyncIndicator('error', 'غير متصل');
+      });
+
+      clearInterval(cloudPollInterval);
+      cloudPollInterval = setInterval(() => {
+        if (document.visibilityState === 'visible' && navigator.onLine !== false && appState && appState.settings && appState.settings.cloudSync && appState.settings.cloudSync.enabled) {
+          if (hasPendingCloudPush()) {
+            pushStateToCloud(appState, false);
+          } else {
+            pullStateFromCloud(false);
+          }
+        }
+      }, 15000);
     }
 
     function showErrorFallback(errMessage) {
       const msgStr = String(errMessage || '').toLowerCase();
-      // تجاهل أي رسائل أو أخطاء خاصة بـ ServiceWorker حتى لا تظهر شاشة خطأ أثناء العرض
       if (msgStr.includes('serviceworker') || msgStr.includes('service worker') || msgStr.includes('script evaluation failed')) {
         console.warn('Suppressed ServiceWorker notice:', errMessage);
         return;
@@ -995,7 +1212,7 @@
         const img = new Image();
         img.onload = function () {
           const canvas = document.createElement('canvas');
-          const MAX_W = 700;
+          const MAX_W = 540;
           let w = img.width;
           let h = img.height;
           if (w > MAX_W) {
@@ -1006,7 +1223,7 @@
           canvas.height = h;
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, w, h);
-          callback(canvas.toDataURL('image/jpeg', 0.72));
+          callback(canvas.toDataURL('image/jpeg', 0.58));
         };
         img.src = e.target.result;
       };
