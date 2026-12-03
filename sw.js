@@ -1,15 +1,50 @@
-const CACHE_NAME = 'zahret-alasema-319-pwa-v4';
+const CACHE_NAME = 'zahret-alasema-319-pwa-v5';
 const CORE_ASSETS = [
   './',
   './index.html',
-  './zahret_alasema_319.html',
   './manifest.json'
 ];
 
-// إنشاء استجابة PNG آمنة ومضمونة التوافق في جميع المتصفحات دون استثناءات أثناء التقييم
-function createGuaranteedPngResponse(size) {
+// توليد أيقونة PNG صالحة بأبعاد حقيقية (192x192 أو 512x512) باستخدام OffscreenCanvas عند الدعم
+async function createGuaranteedPngResponse(size) {
   try {
-    // 1x1 شفاف أو أيقونة PNG صالحة كـ fallback مضمون 100%
+    if (typeof OffscreenCanvas !== 'undefined') {
+      const canvas = new OffscreenCanvas(size, size);
+      const ctx = canvas.getContext('2d');
+      const radius = Math.round(size * 0.22);
+
+      ctx.fillStyle = '#059669';
+      ctx.beginPath();
+      ctx.moveTo(radius, 0);
+      ctx.lineTo(size - radius, 0);
+      ctx.quadraticCurveTo(size, 0, size, radius);
+      ctx.lineTo(size, size - radius);
+      ctx.quadraticCurveTo(size, size, size - radius, size);
+      ctx.lineTo(radius, size);
+      ctx.quadraticCurveTo(0, size, 0, size - radius);
+      ctx.lineTo(0, radius);
+      ctx.quadraticCurveTo(0, 0, radius, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `bold ${Math.round(size * 0.28)}px sans-serif`;
+      ctx.fillText('319', size / 2, size * 0.52);
+
+      const blob = await canvas.convertToBlob({ type: 'image/png' });
+      return new Response(blob, {
+        status: 200,
+        headers: {
+          'Content-Type': 'image/png',
+          'Cache-Control': 'public, max-age=86400'
+        }
+      });
+    }
+  } catch (e) {}
+
+  try {
     const pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
     const binary = atob(pngBase64);
     const bytes = new Uint8Array(binary.length);
@@ -62,6 +97,7 @@ self.addEventListener('fetch', (event) => {
     if (!event || !event.request || event.request.method !== 'GET') return;
     const url = new URL(event.request.url);
 
+    // لا تتدخل أبداً في طلبات السحابة (JSONBin / Supabase) حتى تصل البيانات اللحظية بدون كاش قديم
     if (url.origin !== self.location.origin) {
       return;
     }
